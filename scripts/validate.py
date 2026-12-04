@@ -1,0 +1,583 @@
+#!/usr/bin/env python3
+"""Structural validation for the letsgo Antigravity plugin; release.sh refuses to publish when it fails."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+try:
+    import changelog_guard
+except ImportError:  # pragma: no cover
+    from scripts import changelog_guard
+
+ROOT = Path(__file__).resolve().parent.parent
+PLUGIN = ROOT / "plugins" / "letsgo"
+SKILLS = PLUGIN / "skills"
+
+# 唯一的隐式技能，承载基础规则、共用规则、用户级规则与私人资料流程。
+RULES_SKILL = "letsgo"
+EXPECTED_SKILLS = {
+    RULES_SKILL,
+    "stepping-begin",
+    "stepping-doit",
+    "stepping-finish",
+    "take-notes",
+    "cad-qto",
+    "guide-me",
+    "handle-it",
+    "prove-it",
+    "try-swarm",
+    "git-wrap",
+}
+BASE_ROUTE = "../letsgo/references/language.md"
+EXPLICIT_ROUTES = (BASE_ROUTE,)
+ADVANCE_ROUTES = (
+    BASE_ROUTE,
+    "../letsgo/references/advance/core.md",
+    "../letsgo/references/advance/kickoff.md",
+    "../letsgo/references/orchestration.md",
+    "../letsgo/references/stepping/workflow.md",
+)
+TRY_SWARM_ROUTES = (
+    BASE_ROUTE,
+    "../letsgo/references/orchestration.md",
+)
+STEPPING_ROUTES = (
+    BASE_ROUTE,
+    "../letsgo/references/stepping/workflow.md",
+    "../letsgo/references/stepping/instruction-format.md",
+)
+SKILL_ROUTE_MAP = {
+    RULES_SKILL: ("references/language.md", "references/temp-capabilities.md"),
+    "guide-me": ADVANCE_ROUTES,
+    "handle-it": ADVANCE_ROUTES,
+    "try-swarm": TRY_SWARM_ROUTES,
+    "stepping-begin": STEPPING_ROUTES,
+    "stepping-doit": STEPPING_ROUTES,
+    "stepping-finish": STEPPING_ROUTES,
+}
+# Paths and names that existed before the Antigravity-only consolidation and must not come back.
+LEGACY_PATTERNS = (
+    re.compile(r"~/\.agents/contexts"),
+    re.compile(r"\.agents/datum|\"datum\""),
+    re.compile(r"\bletsgo-(?!skills\b)[a-z]+(?:-[a-z]+)*"),
+    re.compile(r"tool-parity|routing-contract|common-rules\.md|terminology\.md"),
+    re.compile(r"_rules/|skills-codex|letsgo:personal|letsgo:conventions"),
+    re.compile(r"letsgo:skill-walk|grill-gate\.md"),
+    re.compile(
+        r"letsgo:(?:guide(?!-me)\b|matt-flow\b|ui-design\b|write-an-article\b)"
+        r"|\b(?:matt-flow|ui-design|write-an-article)\b"
+        r"|matt-route\.md|ui-route\.md|product/articles|仅隐式"
+    ),
+)
+RETIRED_MULTIHOST_PATHS = (
+    "CLAUDE.md",
+    ".claude-plugin",
+    ".agents",
+    "plugins/letsgo/.claude-plugin",
+    "plugins/letsgo/.codex-plugin",
+    "plugins/letsgo/.antigravity-plugin",
+)
+# ADR-0017 废除的流程概念，不得重新进入插件包。
+RETIRED_TERMS = (
+    "任务流程", "流程阶段", "流程环节", "需求类型", "类型分组", "交付方式", "分类行", "技能登记表",
+    "验证深度", "验证选定", "开始实施", "实施申请", "开工清障", "目标定位", "需求审议", "方案共定",
+    "方案先行", "插件设计原则",
+)
+LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
+INLINE_CODE = re.compile(r"(`+)(?!`)(.*?)(?<!`)\1(?!`)")
+REQUIRED_REPO_DOCS = ("README.md", "AGENTS.md", "GLOSSARY.md", "CHANGELOG.md")
+SKILL_DOC_FILES = ("README.md", "docs/authoring.md", "docs/compatibility.md", "GLOSSARY.md")
+SKILL_MENTION_PATTERNS = tuple(
+    (skill, re.compile(rf"(?<![A-Za-z0-9_:-]){re.escape(skill)}(?![A-Za-z0-9_:-])"))
+    for skill in sorted(EXPECTED_SKILLS)
+)
+ANTIGRAVITY_FIELDS = {
+    "name", "displayName", "description", "version", "author",
+    "homepage", "repository", "logo", "suggestedPrompts", "disabled",
+}
+BARE_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
+
+
+def load_json(path: Path, errors: list[str]) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        errors.append(f"invalid JSON {path}: {exc}")
+        return {}
+
+
+def _parse_double_quoted(raw: str, lineno: int) -> tuple[str, int]:
+    idx = 1
+    while idx < len(raw):
+        ch = raw[idx]
+        if ch == "\\":
+            if idx + 1 >= len(raw):
+                raise ValueError(f"line {lineno}: unterminated escape in double-quoted string")
+            idx += 2
+            continue
+        if ch == '"':
+            literal = raw[: idx + 1]
+            try:
+                value = json.loads(literal)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"line {lineno}: invalid double-quoted string: {exc}") from exc
+            return value, idx
+        idx += 1
+    raise ValueError(f"line {lineno}: unterminated double-quoted string")
+
+
+def _parse_single_quoted(raw: str, lineno: int) -> tuple[str, int]:
+    chars: list[str] = []
+    idx = 1
+    while idx < len(raw):
+        ch = raw[idx]
+        if ch == "'":
+            if idx + 1 < len(raw) and raw[idx + 1] == "'":
+                chars.append("'")
+                idx += 2
+                continue
+            return "".join(chars), idx
+        chars.append(ch)
+        idx += 1
+    raise ValueError(f"line {lineno}: unterminated single-quoted string")
+
+
+def _check_trailing_comment(trailing: str, lineno: int) -> None:
+    if trailing.strip(" \t") == "":
+        return
+    if re.match(r"^[ \t]+#", trailing):
+        return
+    raise ValueError(f"line {lineno}: unexpected trailing characters after quoted string")
+
+
+def _split_key_value(content: str, lineno: int) -> tuple[str, str]:
+    if content[0] in ('"', "'"):
+        parser = _parse_double_quoted if content[0] == '"' else _parse_single_quoted
+        key, end_idx = parser(content, lineno)
+        rest = content[end_idx + 1 :].lstrip(" \t")
+        if not rest.startswith(":") or (len(rest) > 1 and rest[1] not in (" ", "\t")):
+            raise ValueError(f"line {lineno}: expected ':' after quoted key")
+        return key, rest[1:].lstrip(" \t")
+
+    colon_idx = -1
+    for idx, ch in enumerate(content):
+        if ch == "#" and idx > 0 and content[idx - 1] in (" ", "\t"):
+            break
+        if ch == ":" and (idx + 1 == len(content) or content[idx + 1] in (" ", "\t")):
+            colon_idx = idx
+            break
+    if colon_idx <= 0:
+        raise ValueError(f"line {lineno}: expected 'key: value' mapping entry")
+    key = content[:colon_idx].rstrip(" \t")
+    raw_val = content[colon_idx + 1 :].lstrip(" \t")
+    return key, raw_val
+
+
+def _parse_block_scalar(lines: list[str], start_idx: int, key_indent: int, header: str) -> tuple[str, int]:
+    match = re.match(r"^([|>])(-?)(?:[ \t]+(?:#.*)?)?$", header)
+    if not match:
+        raise ValueError(f"line {start_idx}: invalid block scalar header {header!r}")
+    style, chomp = match.group(1), match.group(2)
+
+    block_indent: int | None = None
+    raw_lines: list[str] = []
+    idx = start_idx
+
+    while idx < len(lines):
+        line = lines[idx]
+        if line.strip(" \t") == "":
+            if "\t" in (line if block_indent is None else line[:block_indent]):
+                raise ValueError(f"line {idx + 1}: tab indentation is not allowed")
+            if block_indent is not None and len(line) > block_indent:
+                raw_lines.append(line[block_indent:])
+            else:
+                raw_lines.append("")
+            idx += 1
+            continue
+
+        leading = line[: len(line) - len(line.lstrip(" \t"))]
+        indent = len(leading)
+        if block_indent is None:
+            if "\t" in leading:
+                raise ValueError(f"line {idx + 1}: tab indentation is not allowed")
+            if indent <= key_indent:
+                break
+            block_indent = indent
+        else:
+            if indent < block_indent:
+                if "\t" in leading:
+                    raise ValueError(f"line {idx + 1}: tab indentation is not allowed")
+                if indent <= key_indent:
+                    break
+                raise ValueError(f"line {idx + 1}: misaligned indentation inside block scalar")
+            if "\t" in line[:block_indent]:
+                raise ValueError(f"line {idx + 1}: tab indentation is not allowed")
+
+        raw_lines.append(line[block_indent:])
+        idx += 1
+
+    while raw_lines and raw_lines[-1] == "":
+        raw_lines.pop()
+    if not raw_lines:
+        return "", idx
+
+    if style == "|":
+        body = "\n".join(raw_lines)
+    else:
+        parts: list[str] = []
+        for pos, rline in enumerate(raw_lines):
+            if rline == "":
+                parts.append("\n")
+                continue
+            parts.append(rline)
+            if pos + 1 < len(raw_lines):
+                nxt = raw_lines[pos + 1]
+                if nxt == "":
+                    if rline.startswith(" "):
+                        parts.append("\n")
+                elif rline.startswith(" ") or nxt.startswith(" "):
+                    parts.append("\n")
+                else:
+                    parts.append(" ")
+        body = "".join(parts)
+
+    return (body if chomp == "-" else body + "\n"), idx
+
+
+def _parse_inline_scalar(raw_val: str, lineno: int) -> object:
+    if raw_val.startswith('"'):
+        value, end_idx = _parse_double_quoted(raw_val, lineno)
+        _check_trailing_comment(raw_val[end_idx + 1 :], lineno)
+        return value
+    if raw_val.startswith("'"):
+        value, end_idx = _parse_single_quoted(raw_val, lineno)
+        _check_trailing_comment(raw_val[end_idx + 1 :], lineno)
+        return value
+
+    comment_match = re.search(r"[ \t]+#", raw_val)
+    scalar = (raw_val[: comment_match.start()] if comment_match else raw_val).rstrip(" \t")
+    if scalar == "true":
+        return True
+    if scalar == "false":
+        return False
+    if scalar in {"null", "~"}:
+        return None
+    if scalar == "{}":
+        return {}
+    if scalar == "[]":
+        return []
+    return scalar
+
+
+def _pop_stack_to(stack: list[tuple[int, dict]], indent: int, lineno: int) -> None:
+    while len(stack) > 1 and stack[-1][0] > indent:
+        stack.pop()
+    if stack[-1][0] != indent:
+        raise ValueError(f"line {lineno}: misaligned indentation")
+
+
+def parse_simple_yaml(text: str) -> dict:
+    """Parse the restricted YAML subset used by SKILL.md frontmatter."""
+    normalized = text.replace("\r\n", "\n")
+    lines = normalized.split("\n")
+    root: dict = {}
+    stack: list[tuple[int, dict]] = [(0, root)]
+    pending: tuple[dict, str, int] | None = None
+
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx]
+        lineno = idx + 1
+        leading = line[: len(line) - len(line.lstrip(" \t"))]
+        if "\t" in leading:
+            raise ValueError(f"line {lineno}: tab indentation is not allowed")
+
+        stripped = line.lstrip(" ")
+        if stripped == "" or stripped.startswith("#"):
+            idx += 1
+            continue
+
+        indent = len(leading)
+        if pending is not None:
+            parent_dict, pending_key, key_indent = pending
+            pending = None
+            if indent > key_indent:
+                child: dict = {}
+                parent_dict[pending_key] = child
+                stack.append((indent, child))
+            else:
+                _pop_stack_to(stack, indent, lineno)
+        elif indent > stack[-1][0]:
+            raise ValueError(f"line {lineno}: unexpected indentation")
+        elif indent < stack[-1][0]:
+            _pop_stack_to(stack, indent, lineno)
+
+        current_map = stack[-1][1]
+        key, raw_val = _split_key_value(stripped, lineno)
+        idx += 1
+
+        if raw_val == "" or raw_val.startswith("#"):
+            current_map[key] = None
+            pending = (current_map, key, indent)
+            continue
+
+        if raw_val.startswith(("|", ">")):
+            block_value, idx = _parse_block_scalar(lines, idx, indent, raw_val)
+            current_map[key] = block_value
+            continue
+
+        current_map[key] = _parse_inline_scalar(raw_val, lineno)
+
+    return root
+
+
+def frontmatter(path: Path, errors: list[str] | None = None) -> dict:
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    match = re.match(r"^---[ \t]*\n(.*?)\n---[ \t]*(?:\n|$)", text, re.S)
+    if not match:
+        return {}
+    try:
+        return parse_simple_yaml(match.group(1))
+    except ValueError as exc:
+        if errors is not None:
+            errors.append(f"invalid YAML frontmatter in {path}: {exc}")
+        return {}
+
+
+def expected_name(skill: str) -> str:
+    # Antigravity 不在 name 前加插件名；显式技能带 letsgo: 前缀以保留 /letsgo:<名称> 调用。
+    return RULES_SKILL if skill == RULES_SKILL else f"letsgo:{skill}"
+
+
+def _plugin_paths(root: Path) -> tuple[Path, Path]:
+    """Return the letsgo plugin directory and its skills directory under root."""
+    plugin = root / "plugins" / "letsgo"
+    return plugin, plugin / "skills"
+
+
+def check_manifests(errors: list[str], root: Path = ROOT) -> None:
+    plugin, _ = _plugin_paths(root)
+    for retired_rel in RETIRED_MULTIHOST_PATHS:
+        if (root / retired_rel).exists():
+            errors.append(f"retired multi-host/marketplace artifact must not exist: {retired_rel}")
+    antigravity = load_json(plugin / "plugin.json", errors)
+    version = antigravity.get("version")
+    if not isinstance(version, str) or not BARE_VERSION.match(version):
+        errors.append(f"plugin version must be bare x.y.z (no 'v' prefix), found {version!r}")
+    if antigravity.get("name") != "letsgo":
+        errors.append("plugin name must be letsgo")
+    unknown = sorted(set(antigravity) - ANTIGRAVITY_FIELDS)
+    if unknown:
+        errors.append(f"plugin.json has unsupported fields: {unknown}")
+
+
+def check_skills(errors: list[str], root: Path = ROOT) -> None:
+    plugin, skills = _plugin_paths(root)
+    for retired in ("skills-codex", "skills/_rules"):
+        if (plugin / retired).exists():
+            errors.append(f"retired directory must not exist: plugins/letsgo/{retired}")
+    if (plugin / "agents").exists():
+        errors.append("plugin must not contain agents/: custom agents trigger 4x quota billing")
+    dirs = {p.name for p in skills.iterdir() if p.is_dir()}
+    if dirs != EXPECTED_SKILLS:
+        errors.append(f"skills must be exactly {sorted(EXPECTED_SKILLS)}, found {sorted(dirs)}")
+    for path in skills.rglob("*"):
+        rel = path.relative_to(skills).parts
+        if path.name == "openai.yaml" or "agents" in rel:
+            errors.append(f"retired Codex metadata or custom agent dir must not exist: {path.relative_to(root)}")
+        if path.name == "SKILL.md" and len(rel) != 2:
+            errors.append(f"nested discoverable metadata: {path.relative_to(root)}")
+    for skill_md in sorted(skills.glob("*/SKILL.md")):
+        skill = skill_md.parent.name
+        fm = frontmatter(skill_md, errors)
+        if fm.get("name") != expected_name(skill):
+            errors.append(f"{skill}: name must be {expected_name(skill)!r}, found {fm.get('name')!r}")
+        if not fm.get("description"):
+            errors.append(f"{skill}: missing description")
+        if skill == RULES_SKILL:
+            if "disable-model-invocation" in fm or fm.get("user-invocable") is not False:
+                errors.append(f"{skill}: must be implicit and hidden (no disable-model-invocation, user-invocable: false)")
+        elif fm.get("disable-model-invocation") is not True:
+            errors.append(f"{skill}: must be explicit-only (disable-model-invocation: true)")
+        links = set(LINK.findall(skill_md.read_text(encoding="utf-8")))
+        for route in SKILL_ROUTE_MAP.get(skill, EXPLICIT_ROUTES):
+            if route not in links:
+                errors.append(f"{skill}: missing route {route}")
+    _check_reference_reachability(skills, errors, root)
+
+
+def _extract_local_markdown_links(path: Path, text: str | None = None) -> list[tuple[str, Path]]:
+    """Extract relative local markdown links outside fenced and inline code."""
+    content = path.read_text(encoding="utf-8") if text is None else text
+    masked = changelog_guard.mask_fenced_code_blocks(content)
+    masked = INLINE_CODE.sub("", masked)
+    links: list[tuple[str, Path]] = []
+    for target in LINK.findall(masked):
+        if "://" in target or target.startswith(("mailto:", "tel:", "~")):
+            continue
+        links.append((target, (path.parent / target).resolve()))
+    return links
+
+
+def _check_reference_reachability(skills: Path, errors: list[str], root: Path) -> None:
+    """Verify every markdown doc under letsgo/references/ is reachable from at least one SKILL.md."""
+    skills_resolved = skills.resolve()
+    queue = [p.resolve() for p in sorted(skills.glob("*/SKILL.md"))]
+    reachable: set[Path] = set(queue)
+    while queue:
+        current = queue.pop(0)
+        if not current.is_file() or current.suffix != ".md":
+            continue
+        for _, resolved_target in _extract_local_markdown_links(current):
+            try:
+                resolved_target.relative_to(skills_resolved)
+            except ValueError:
+                continue
+            if resolved_target.is_file() and resolved_target.suffix == ".md" and resolved_target not in reachable:
+                reachable.add(resolved_target)
+                queue.append(resolved_target)
+    references_dir = skills / RULES_SKILL / "references"
+    if references_dir.is_dir():
+        for ref in sorted(references_dir.rglob("*.md")):
+            if ref.resolve() not in reachable:
+                errors.append(f"orphan reference doc (unreachable from any SKILL.md): {ref.relative_to(root)}")
+
+
+def check_markdown_links(path: Path, errors: list[str], text: str | None = None, root: Path = ROOT) -> None:
+    for target, resolved in _extract_local_markdown_links(path, text=text):
+        if not resolved.exists():
+            errors.append(f"broken link in {path.relative_to(root)}: {target}")
+
+
+def check_text(errors: list[str], root: Path = ROOT) -> None:
+    _, skills = _plugin_paths(root)
+    for path in sorted(skills.rglob("*")):
+        if path.is_symlink():
+            errors.append(f"symlink in plugin payload: {path.relative_to(root)}")
+            continue
+        if not path.is_file() or path.suffix not in {".md", ".yaml", ".py", ".sh"}:
+            continue
+        text = path.read_text(encoding="utf-8")
+        for pattern in LEGACY_PATTERNS:
+            for match in pattern.finditer(text):
+                errors.append(f"legacy reference in {path.relative_to(root)}: {match.group(0)}")
+        for term in RETIRED_TERMS:
+            if term in text:
+                errors.append(f"retired process term in {path.relative_to(root)}: {term}")
+        if path.suffix == ".md":
+            check_markdown_links(path, errors, text=text, root=root)
+
+
+def check_repo_docs(errors: list[str], root: Path = ROOT) -> None:
+    hook_path = root / ".githooks" / "pre-commit"
+    if not hook_path.is_file() or not os.access(hook_path, os.X_OK):
+        errors.append("missing or non-executable repo hook: .githooks/pre-commit")
+    for rel in REQUIRED_REPO_DOCS:
+        doc_path = root / rel
+        if not doc_path.is_file():
+            errors.append(f"missing repo doc: {rel}")
+        else:
+            check_markdown_links(doc_path, errors, root=root)
+    docs_dir = root / "docs"
+    if docs_dir.is_dir():
+        for doc_path in sorted(docs_dir.rglob("*.md")):
+            check_markdown_links(doc_path, errors, root=root)
+        adr_dir = docs_dir / "adr"
+        if adr_dir.is_dir():
+            for adr_path in sorted(adr_dir.glob("*.md")):
+                first_line = next(
+                    (line for line in adr_path.read_text(encoding="utf-8").splitlines() if line.strip()),
+                    "",
+                )
+                if not first_line.startswith("# "):
+                    errors.append(f"ADR must start with '# ' heading: {adr_path.relative_to(root)}")
+    for rel in SKILL_DOC_FILES:
+        doc_path = root / rel
+        if not doc_path.is_file():
+            continue
+        text = doc_path.read_text(encoding="utf-8")
+        missing = [skill for skill, pattern in SKILL_MENTION_PATTERNS if not pattern.search(text)]
+        if missing:
+            errors.append(f"{rel} is missing expected skills: {missing}")
+
+
+def check_no_hooks(errors: list[str], root: Path = ROOT) -> None:
+    """项目硬性规定：插件任何功能都不得用事件钩子或自定义智能体实现。"""
+    plugin, skills = _plugin_paths(root)
+    if (plugin / "hooks").exists():
+        errors.append("plugin must not contain hooks/: implement behaviour with skills")
+    if (plugin / "rules").exists():
+        errors.append("plugin must not contain rules/: use the letsgo skill")
+    for path in plugin.rglob("*.json"):
+        if path.name.startswith("hooks") or path.name.endswith("hooks.json"):
+            errors.append(f"plugin must not ship hook configuration: {path.relative_to(root)}")
+    manifest = plugin / "plugin.json"
+    if manifest.is_file() and "hooks" in load_json(manifest, errors):
+        errors.append(f"{manifest.relative_to(root)} must not declare hooks")
+    for skill_md in skills.glob("*/SKILL.md"):
+        if "hooks" in frontmatter(skill_md):
+            errors.append(f"{skill_md.relative_to(root)} must not declare hooks")
+
+
+def check_private_payload(errors: list[str], root: Path = ROOT) -> None:
+    plugin, _ = _plugin_paths(root)
+    forbidden = (
+        "/Users/", "~/.agents/generated", "~/project/letsgo-skills", "本机快照", "候选快照",
+        "generated/backups", "generated/tmp", "~/data/", "letsgo:setup",
+    )
+    for path in plugin.rglob("*"):
+        if path.name in {".DS_Store", "__pycache__"} or path.suffix == ".pyc":
+            errors.append(f"unwanted file in plugin payload: {path.relative_to(root)}")
+            continue
+        if not path.is_file() or path.suffix not in {".md", ".sh", ".py", ".json", ".yaml"}:
+            continue
+        content = path.read_text(encoding="utf-8")
+        for needle in forbidden:
+            if needle in content:
+                errors.append(f"private or retired runtime reference in {path.relative_to(root)}")
+                break
+
+
+def check_governance_docs(errors: list[str], root: Path = ROOT) -> None:
+    version: str | None = None
+    plugin, _ = _plugin_paths(root)
+    manifest_path = plugin / "plugin.json"
+    if manifest_path.is_file():
+        try:
+            raw_version = json.loads(manifest_path.read_text(encoding="utf-8")).get("version")
+        except (OSError, json.JSONDecodeError):
+            raw_version = None
+        if isinstance(raw_version, str) and BARE_VERSION.match(raw_version):
+            version = raw_version
+    errors.extend(changelog_guard.validate_governance_docs(root, version))
+
+
+def validate_repo(root: Path = ROOT) -> list[str]:
+    """Run all structural and governance checks against the given repository root."""
+    errors: list[str] = []
+    check_manifests(errors, root)
+    check_skills(errors, root)
+    check_text(errors, root)
+    check_no_hooks(errors, root)
+    check_private_payload(errors, root)
+    check_governance_docs(errors, root)
+    check_repo_docs(errors, root)
+    return errors
+
+
+def main(root: Path = ROOT) -> int:
+    errors = validate_repo(root)
+    if errors:
+        print("\n".join(f"ERROR: {e}" for e in errors))
+        return 1
+    print("VALIDATION_OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

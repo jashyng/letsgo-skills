@@ -1,0 +1,93 @@
+"""验证 .githooks/pre-commit 门禁存在性校验与真实 git commit 拦截行为。"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import validate  # noqa: E402
+
+
+class PreCommitHookTests(unittest.TestCase):
+    def _copy_repo(self, dest: Path) -> None:
+        for name in ("plugins", "scripts", "docs", ".githooks"):
+            src = ROOT / name
+            if src.exists():
+                shutil.copytree(
+                    src,
+                    dest / name,
+                    symlinks=True,
+                    ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "*.pyc"),
+                )
+        for name in ("GLOSSARY.md", "README.md", "AGENTS.md", "CHANGELOG.md"):
+            shutil.copy2(ROOT / name, dest / name)
+
+    def _git(self, cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            text=True,
+            capture_output=True,
+            check=check,
+        )
+
+    def test_validate_rejects_missing_or_non_executable_pre_commit_hook(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="letsgo-hook-validate-") as tmp:
+            fixture = Path(tmp)
+            self._copy_repo(fixture)
+
+            hook = fixture / ".githooks" / "pre-commit"
+            if hook.exists():
+                hook.unlink()
+            errors_missing = "\n".join(validate.validate_repo(fixture))
+            self.assertIn(".githooks/pre-commit", errors_missing)
+
+            hook.parent.mkdir(parents=True, exist_ok=True)
+            hook.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            hook.chmod(0o644)
+            errors_noexec = "\n".join(validate.validate_repo(fixture))
+            self.assertIn(".githooks/pre-commit", errors_noexec)
+
+    def test_pre_commit_hook_blocks_invalid_doc_and_allows_valid_commit(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="letsgo-hook-git-") as tmp:
+            repo = Path(tmp)
+            self._copy_repo(repo)
+            hook = repo / ".githooks" / "pre-commit"
+            self.assertTrue(hook.is_file(), ".githooks/pre-commit must exist in repo")
+            self.assertTrue(os.access(hook, os.X_OK), ".githooks/pre-commit must be executable")
+
+            self._git(repo, "init", "-b", "main")
+            self._git(repo, "config", "user.name", "Test User")
+            self._git(repo, "config", "user.email", "test@example.com")
+            self._git(repo, "add", "-A")
+            self._git(repo, "commit", "-m", "initial")
+            self._git(repo, "config", "core.hooksPath", ".githooks")
+
+            readme = repo / "README.md"
+            original = readme.read_text(encoding="utf-8")
+            readme.write_text(original + "\n[断链](missing.md)\n", encoding="utf-8")
+            self._git(repo, "add", "README.md")
+
+            blocked = self._git(repo, "commit", "-m", "test: invalid link", check=False)
+            self.assertNotEqual(blocked.returncode, 0, "pre-commit must block broken link commit")
+            self.assertIn("broken link", blocked.stdout + blocked.stderr)
+
+            readme.write_text(original + "\n<!-- valid comment -->\n", encoding="utf-8")
+            self._git(repo, "add", "README.md")
+            allowed = self._git(repo, "commit", "-m", "test: valid doc", check=False)
+            self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

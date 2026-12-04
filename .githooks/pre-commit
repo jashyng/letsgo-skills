@@ -1,0 +1,12 @@
+#!/bin/sh
+# 提交前自动门禁：校验仓库结构与文档完整；若改动涉及 scripts/ 或 .githooks/ 则同步运行单元测试。
+set -eu
+
+REPO_ROOT=$(git rev-parse --show-toplevel)
+cd "$REPO_ROOT"
+
+python3 -B scripts/validate.py
+
+if [ "${LETSGO_RELEASE_SKIP_TESTS:-0}" != "1" ] && git diff --cached --name-only | grep -Eq '^(scripts/|\.githooks/)'; then
+  python3 -B -m unittest discover -s scripts/tests
+fi

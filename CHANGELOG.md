@@ -1,0 +1,109 @@
+# 变更日志（Changelog）
+
+本文件记录 `letsgo` 插件与本仓库所有公开可见的版本变更，作为每次版本更新说明（Release Notes）的唯一事实源。日常未发版改动应先记入 `## [Unreleased]`；执行 `scripts/release.sh <version>` 时会自动归档到对应版本标题下。
+
+## [Unreleased]
+
+## [0.0.18] - 2026-12-01
+
+### 新增
+
+- **新增全局按需基础规则 `references/temp-capabilities.md`（临时能力按需启停）**（[ADR-0034](docs/adr/0034-on-demand-disabled-capabilities.md)）：支持在已启用能力不足或涉及特定工具链时，按“纯 Skill／静态规则直读免开关、运行时 MCP 按需安全启停、任务完结即关防误关、无状态尽力清理与热重载兜底衔接”策略自动调度本机已安装但禁用的插件与 MCP，并输出 `【临时能力】` 单行极简说明；含 `hooks/`、缺登录凭证或未安装能力仍交由用户确认，含 `agents/` 插件严禁调用第三方自定义子智能体。
+
+### 变更
+
+- **接入临时能力规则并收编推进开工清单边界**（[ADR-0034](docs/adr/0034-on-demand-disabled-capabilities.md)）：更新 `letsgo/SKILL.md` 路由表与触发描述、`advance/core.md`、`advance/kickoff.md`、`routes/engineering.md`、`routes/interface.md`、`GLOSSARY.md`（新增“临时能力”词条并修订“开工清单”）、`docs/compatibility.md`（含 2026-12-01 `agy mcp/plugin enable` 热重载实测边界）及 `scripts/validate.py` 必填路由校验。
+
+## [0.0.17] - 2026-12-01
+
+### 新增
+
+- **新增显式技能 `cad-qto`（`/letsgo:cad-qto`）及内置脚本 `scripts/cad_qto.py`**（[ADR-0033](docs/adr/0033-cad-qto-skill.md)）：支持自动优先调用本机 `ODAFileConverter`（回退 `dwg2dxf`）将 `.dwg` 转为临时 `.dxf`（不改写原图），并通过 `uv run --with ezdxf` 执行 `inspect` / `measure` / `blocks` / `text` 批量矢量算量与 PDF 双轨复核；技能总数由 10 个增至 11 个（显式技能 10 个）。
+
+## [0.0.16] - 2026-11-30
+
+### 新增
+
+- **新增配对推进技能 `guide-me` 与 `handle-it` 及共用规则 `references/advance/`**（[ADR-0032](docs/adr/0032-guide-me-handle-it-and-take-notes.md)）：建立引导式（`guide-me`，教学优先，在门禁与示范点停下，收尾另给 `handle-it` 参考提示词）与托管式（`handle-it`，调用即授权代跑仅显式技能，精简分析，只在门禁停下）两种两阶段推进方式；新增共用规范 `advance/core.md` 与 `advance/kickoff.md`，落地开工方案（按需纳入 `prove-it` 与 `git-wrap` 并支持预选预授权）、强制开工停点（给出 2～3 个开工选项）与实施第 1 步开工门禁集中清空人工事项。
+
+### 变更
+
+- **领域路线通用化重构（`references/routes/`）**（[ADR-0032](docs/adr/0032-guide-me-handle-it-and-take-notes.md)）：将原 `matt-route.md` 与 `ui-route.md` 演进为按需求领域读取的 `routes/engineering.md`（工程交付路线）与 `routes/interface.md`（界面设计路线），拆分通用阶段要点与参考能力族（`mattpocock-skills` 与 `ui-ux-pro-max`）。
+- **扩充 `orchestration.md` 实施形态并修正多斜杠命令规则**（[ADR-0032](docs/adr/0032-guide-me-handle-it-and-take-notes.md)）：覆盖单会话直推、任务图编排（`/implement-spec`）、协同编排（`/swarm`）、分段实施与长程托管（`/goal`）五种实施形态；依据 Antigravity 实测移除过时的“仅识别开头命令”限制，明确 `/goal` 适用条件及前置交互选择写法。
+- **7 类触发标签与“场景命中”正名**（[ADR-0032](docs/adr/0032-guide-me-handle-it-and-take-notes.md)）：将原 `仅隐式` 正名为 `场景命中`，新增 `原生命令`（`/swarm`、`/goal`、`/plan`、`/compact` 等只能由用户发出的命令），托管式代跑仅显式技能标为 `仅显式·代跑`。
+- **更名 `write-an-article` → `take-notes`**（[ADR-0032](docs/adr/0032-guide-me-handle-it-and-take-notes.md)）：技能及调用改为 `/letsgo:take-notes`，对应术语与文案由“文章”统一改为“笔记”，`file-paths.md` 兜底默认目录改为 `~/.agents/letsgo/generated/product/notes/`（已有文件不迁移）。
+
+### 移除
+
+- **移除 `guide`、`matt-flow` 与 `ui-design`**（[ADR-0032](docs/adr/0032-guide-me-handle-it-and-take-notes.md)）：三者整合为 `guide-me`、`handle-it` 与领域路线资料，插件技能总数由 11 个精简为 10 个（隐式技能 `letsgo` + 9 个显式技能）；同步删除旧版 `references/matt-route.md` 与 `references/ui-route.md`。
+
+### 迁移说明
+
+- 原 `/letsgo:guide` → `/letsgo:guide-me`（取消“调用时授权代跑”分支；需代跑少参与请改用 `/letsgo:handle-it`）。
+- 原 `/letsgo:matt-flow`、`/letsgo:ui-design` → 依学习或托管偏好选用 `/letsgo:guide-me` 或 `/letsgo:handle-it` 并指定对应能力范围（也可直接不指定由现场按领域路线评估）。
+- 原 `/letsgo:write-an-article` → `/letsgo:take-notes`。
+
+## [0.0.15] - 2026-11-29
+
+### 变更
+
+- **收敛为仅支持 Antigravity 单端并规范化清单路径**（[ADR-0031](docs/adr/0031-antigravity-only-and-quota-discipline.md)）：将插件清单迁移至根路径 `plugins/letsgo/plugin.json`；各技能与规则正文移除 Codex（`$` 语法、`multi_agent_v2`）与 Claude Code（`Agent Teams`）分支，保留 `/letsgo:<名称>` 调用形式不变；同步精简 `AGENTS.md`、`README.md`、`GLOSSARY.md`、`docs/authoring.md`、`docs/compatibility.md` 与 `scripts/validate.py`、`scripts/release.sh`、`scripts/sync-local-clients.sh`。
+- **防 4× 扣费护栏与原生能力对齐**（[ADR-0031](docs/adr/0031-antigravity-only-and-quota-discipline.md)）：`scripts/validate.py` 机械禁止插件包含 `agents/` 目录；`try-swarm` 与 `references/orchestration.md` 收紧重型原生 `/swarm`（`Quota Heavy`）阈值，轻量并行改用官方内置 `invoke_subagent` 并明令严禁调用第三方插件自定义子智能体；`references/browser.md` 对齐原生内置 `search_web` 与 `browser` 子智能体。
+- **适配本机本地插件化三方技能**（[ADR-0031](docs/adr/0031-antigravity-only-and-quota-discipline.md)）：更新 `references/matt-route.md`、`ui-design/SKILL.md` 与 `guide/SKILL.md`，移除过期的 `~/.agents/skills/` 路径与 `find-skills` 依赖，优先排查 `~/.gemini/config/plugins/` 下已安装但禁用的插件并给出 `customization://<dir>` 启用链接。
+
+### 移除
+
+- **移除 Codex 与 Claude Code 多端清单及市场文件**（[ADR-0031](docs/adr/0031-antigravity-only-and-quota-discipline.md)）：删除 `CLAUDE.md`、`.claude-plugin/marketplace.json`、`.agents/plugins/marketplace.json`、`plugins/letsgo/.claude-plugin/plugin.json`、`plugins/letsgo/.codex-plugin/plugin.json`、`plugins/letsgo/.antigravity-plugin/` 以及全部 11 个技能下的 `agents/openai.yaml`；从 [GLOSSARY.md](GLOSSARY.md) 移除不再适用的“市场”词条。
+
+## [0.0.14] - 2026-11-28
+
+### 新增
+
+- **新增显式技能 `ui-design` 与专属规则资料 `references/ui-route.md`**（[ADR-0030](docs/adr/0030-ui-design-skill.md)）：支持按项目现状、产品定位与目标平台现场评估并动态裁剪 4 类项目态势（全新项目 0→1／全重设／仅改进／纯设计产出）阶段路线，每阶段主答复带 `第 K/M 阶段` 进度标识，以 1～3 行极简显式提示词串联 `ui-ux-pro-max` 家族子技能与参数（并按宿主机实装与收益选配 `mattpocock-skills` 及宿主原生多智能体），内置 Web（`--tokens css`）与移动／原生桌面端（`--tokens dtcg` 与 `pro-rules.md`）双轨策略、三类产物落盘隔离与跨端双层视觉验收。
+
+### 变更
+
+- **扩展 `orchestration.md` 适用范围**（[ADR-0030](docs/adr/0030-ui-design-skill.md)）：`plugins/letsgo/skills/letsgo/references/orchestration.md` 由 `matt-flow` 与 `try-swarm` 共用扩展为 `matt-flow`、`try-swarm` 与 `ui-design` 三技能共用，并在三端原生极简写法脱离前缀说明中补充 `letsgo:ui-design`。
+
+## [0.0.13] - 2026-11-26
+
+### 新增
+
+- **多工单编排与极简提示词共用规则（`references/orchestration.md`）**（[ADR-0029](docs/adr/0029-minimal-prompts-and-orchestrator-choice.md)）：建立 `matt-flow` 与 `try-swarm` 共用的三档实施形态择优规范（单仓任务图用 `/implement-spec`，跨仓／含人工门禁／需协调板用 1 个宿主原生多智能体协调会话，独立小单或需逐单深度把关才拆新会话），禁止建议同时手动开启多个带阻塞依赖的顶层会话。
+
+### 变更
+
+- **极简提示词与脱离 `matt-flow` 前缀**（[ADR-0029](docs/adr/0029-minimal-prompts-and-orchestrator-choice.md)）：`matt-flow` 在门禁与新会话提示词采用最小上下文指针原则（通常 1 行，不抄写工单、spec、handoff 或 `AGENTS.md` 已有信息，依赖与门禁提醒放在代码块外）；进入单一实施形态的新会话按当前宿主直接输出原生极简指令，不再前置 `letsgo:matt-flow`。
+- **`try-swarm` 编排器互斥择优选一**（[ADR-0029](docs/adr/0029-minimal-prompts-and-orchestrator-choice.md)）：当同时指定 `implement-spec`、`run_workflow` 等同类编排器时，禁止叠加并现场择优选一，在极简报告末尾提示避免下次重复叠加；选原生机制替代时禁止 worker 套娃调用原编排器。
+- **`guide` 触发标签与停下接力代码块规范**（[ADR-0029](docs/adr/0029-minimal-prompts-and-orchestrator-choice.md)）：过程说明行按实读元数据标注 6 类触发标签（`可隐式`、`仅显式`、`仅隐式`、`内部路由`、`MCP 直调`、`内置工具`）；任何停下等待确认、授权或接力的节点均给出极简可复制代码块提示词，直接推进时不插播示范代码块；收尾输出简洁复盘总结与独立复用参考提示词代码块。
+
+## [0.0.12] - 2026-11-26
+
+### 新增
+
+- **沉淀 `try-swarm` 协作约定**：在 `plugins/letsgo/skills/try-swarm/SKILL.md` 中新增防 stall 误报（worker 发起预计超 1 分钟的后台长任务前先发不含 `@` 的简短状态备忘，coordinator 遇 monitor 的 `[stall]` 通知先核查活跃成员与后台长任务再决定是否干预）与大型跨仓并行审查（≥3 个大型多端仓并行推进时推荐拆分 2 位独立 verifier 分流）两条协同约定。
+
+## [0.0.11] - 2026-11-25
+
+### 变更
+
+- **`skill-walk` 更名并扩展为 `guide`**（[ADR-0028](docs/adr/0028-guide-skill-and-rules-update.md)）：将显式技能 `letsgo:skill-walk` 升级为 `letsgo:guide`（菜单显示 `letsgo: guide`），覆盖范围从用户指定的技能扩展为当前宿主客户端具备的各类能力（skill、MCP 工具与内置工具）。支持按“本次消息明确指定 > 上下文明确选用 > 默认全部能力”识别能力范围，经两段低耗筛选后直接推进可自动或直接调用的能力，对需显式调用的技能默认停下给出原生命令提示词（调用时显式授权也可代为执行），范围外明显更合适时直接采用并标 `（范围外）`，缺少必要支持时检索宿主市场且只报告不安装。
+- **放松 `matt-flow` 选型措辞**（[ADR-0028](docs/adr/0028-guide-skill-and-rules-update.md)）：更新 `matt-flow` 描述及 `references/matt-route.md` 路线图规则，移除“最小必要”“最小技能序列”等限制性措辞，改为按当前需求的复杂度、清晰度与上下文状态现场评估并推荐单个技能或完整主线等合适技能组合。
+
+### 移除
+
+- **移除拷问收敛门禁（`references/grill-gate.md`）**（[ADR-0028](docs/adr/0028-guide-skill-and-rules-update.md)）：删除 `plugins/letsgo/skills/letsgo/references/grill-gate.md`，并从 `letsgo/SKILL.md` 的 `description` 与路由表中移除对应条目；`grilling`、`grill-me` 与 `grill-with-docs` 收敛后不再由插件隐式门禁拦截。
+
+### 迁移说明
+
+- 原 `/letsgo:skill-walk`（Codex：`$letsgo:letsgo:skill-walk`）已迁移为 `/letsgo:guide`（Codex：`$letsgo:letsgo:guide`）。
+- 如需在 `grilling`、`grill-me` 或 `grill-with-docs` 收敛后只报告不实施，请在调用时显式声明，例如：`/grill-with-docs …（方案明确后只报告，不实施）`。
+
+## [0.0.10] - 2026-11-25
+
+### 规范与基线
+
+- **统一裸 `x.y.z` 版本号与市场锁定基线**（[ADR-0027](docs/adr/0027-bare-xyz-versioning.md)）：三端清单（`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json`）的 `version`、市场清单（`.claude-plugin/marketplace.json`、`.agents/plugins/marketplace.json`）的 `source.ref` 以及 Git 发布标签统一采用无 `v` 前缀的裸 `x.y.z`；明确当前处于 `0.0.x` 制作期且默认仅递增 `z`，修改 `x` 或 `y` 须经维护者同意并传入 `scripts/release.sh --allow-xy-bump`。
+- **三端共用 10 技能结构基线**（[ADR-0017](docs/adr/0017-minimal-plugin.md)、[ADR-0018](docs/adr/0018-single-skills-directory.md)、[ADR-0025](docs/adr/0025-git-wrap-skill.md)、[ADR-0026](docs/adr/0026-0.0.8-skills-update.md)）：Codex、Claude Code 与 Antigravity 共用唯一 `plugins/letsgo/skills/` 目录，收敛为 1 个隐式基础规则技能（`letsgo`）与 9 个显式技能（`stepping-begin`、`stepping-doit`、`stepping-finish`、`write-an-article`、`matt-flow`、`prove-it`、`skill-walk`、`try-swarm`、`git-wrap`）。
+- **无事件钩子硬性约束与校验门禁**（[ADR-0010](docs/adr/0010-no-hooks-skills-carry-rules.md)）：插件不使用 `hooks/`、`rules/` 目录或任何宿主事件钩子，全部规则与行为通过技能与 `references/` 承载，并由 `scripts/validate.py` 与 `scripts/tests/` 强制门禁校验。
+- **运行时载荷隔离**：版本演进与发版治理规范仅保存在仓库根级与 `docs/` 下，不写入 `plugins/letsgo/` 插件载荷；私人资料仅保存于用户本机 `~/.agents/letsgo/personal/`。

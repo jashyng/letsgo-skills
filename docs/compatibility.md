@@ -1,0 +1,94 @@
+# 兼容性与升级指南
+
+本文档定义 `letsgo` 插件在 Antigravity 运行时的环境兼容边界、版本演进契约与升级迁移步骤；上述治理内容仅保存在 `docs/`，不写入 `plugins/letsgo/` 运行时载荷。
+
+## 环境与依赖兼容边界
+
+### 宿主端支持与清单映射
+
+| 宿主端 | 插件清单 | 安装来源 | 技能调用形式 | 备注 |
+| --- | --- | --- | --- | --- |
+| Antigravity（CLI / Desktop / IDE） | `plugins/letsgo/plugin.json`（仅允许受支持字段） | 本地开发副本 `agy plugin install plugins/letsgo` | 隐式 `letsgo`；显式 `/letsgo:<名称>` | 不使用市场清单；`agy plugin validate --strict` 因 `name` 与目录名不一致产生的警告为预期行为 |
+
+### 技能布局与配额红线
+
+插件仅包含唯一 `plugins/letsgo/skills/` 目录，共 11 个技能（[ADR-0018](adr/0018-single-skills-directory.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)）：
+
+- 隐式基础规则技能：`letsgo`（`name: "letsgo"`，`user-invocable: false`）。
+- 显式技能（共 10 个，均配置 `disable-model-invocation: true`，`name` 为 `letsgo:<目录名>`）：`stepping-begin`、`stepping-doit`、`stepping-finish`、`take-notes`、`cad-qto`、`guide-me`、`handle-it`、`prove-it`、`try-swarm`、`git-wrap`。
+- **防 4× 扣费与无钩子边界**（[ADR-0010](adr/0010-no-hooks-skills-carry-rules.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)）：`letsgo` 插件不使用任何生命周期事件钩子（`hooks/`、`rules/`、`hooks` 字段），也不包含任何 `agents/` 自定义智能体或 `openai.yaml`（防止触发自定义智能体 4× 扣费），均由 `scripts/validate.py` 机械拦截。
+
+### 依赖前置与运行边界
+
+- **`guide-me` 与 `handle-it` 能力评估、7 类触发标签与两阶段开工边界**：
+  - 两者共用能力范围优先级（本次消息 > 上下文明确“用 X 来做” > 默认全部能力）、范围外更优能力直接采用（加注`（范围外）`）及不适配纠偏规则，基于会话已载入清单及候选的 `SKILL.md` / MCP Schema 现场评估，不建持久化能力索引文件；过程说明行固定标注 7 类触发标签（`可隐式`、`仅显式`、`场景命中`、`内部路由`、`MCP 直调`、`内置工具`、`原生命令`；托管式代跑标为 `仅显式·代跑`）。
+  - 缺失必要支持或域内参考能力族（`mattpocock-skills`、`ui-ux-pro-max` 等）未生效时，按 `letsgo/references/temp-capabilities.md` 优先排查本机已安装但处于禁用状态的插件与 MCP（纯技能／静态规则直接按路径直读免改全局开关；确需运行时 MCP 且通过安全检查的按需自动启停，不列入人工开工清单）或是否因上下文预算被挤出；确未安装时再检索官方市场（`search_marketplace`，必要时 `search_web`）并只报告不安装，仅将缺安装、缺登录凭证、含钩子确认或未热重载需手动刷新事项列入开工清单。
+  - **两阶段与开工停点**：分析阶段结束必须在开工停点停下（无例外），提供 2～3 个开工选项（单会话直推、任务图编排 `/implement-spec`、协同编排 `/swarm`、分段实施、长程托管 `/goal`）；仅当需求适合且推荐时按需实读 `prove-it` 与 `git-wrap` 的 `SKILL.md` 纳入预选预授权方案，实施阶段第 1 步先经开工门禁集中清空经核查确实缺失的人工事项。Antigravity 可识别单条消息任意位置的多个斜杠命令，且 `/goal` 不会阻止交互式技能提问，因此长程选项须将已确认选择前置写入开工提示词。
+- **领域路线与参考能力族解耦**：`references/routes/engineering.md`（工程交付）与 `references/routes/interface.md`（界面设计，含 Web `--tokens css` 与移动／原生桌面 `--tokens dtcg` 双轨及产物隔离）按需求领域读取；即使宿主机未安装 `mattpocock-skills` 或 `ui-ux-pro-max`，两份路线中的通用阶段与质量要求仍独立生效。
+- **多智能体配额分层与编排器互斥**：`try-swarm` 与 `orchestration.md` 按配额性价比在保持单智能体、轻量并行官方内置 `invoke_subagent`（严禁调用第三方插件自定义子智能体防 4× 扣费）与重型原生 `/swarm`（`Quota Heavy`）之间择优；若同时指定了 `implement-spec`、`run_workflow` 等同类编排器，严禁叠加并现场择优选一且提示避免下次重复叠加。
+- **本机私人资料隔离**：宿主主机、SSH、域名与默认产出目录等私人事实仅保存于当前用户本机 `~/.agents/letsgo/personal/`（入口为 `index.md`），`take-notes` 等交付笔记存放在指定目录、`outputs.md` 记录的目录或兜底目录 `~/.agents/letsgo/generated/product/notes/`；安装或升级插件本身不会创建用户目录，也不会改写用户的全局 `GEMINI.md` 或客户端配置文件。
+- **`cad-qto` CAD/DWG 解析依赖边界**：内置 `scripts/cad_qto.py` 依赖 `uv` 与 `ezdxf` 执行 `.dxf` 矢量算量统计；处理 `.dwg` 二进制图纸时优先调用本机 `ODAFileConverter`（官方免费工具，对中文与天正 T3 保真度最高），未安装时自动回退至开源 `dwg2dxf`（`libredwg`），并要求结合 PDF 渲染图做双轨复核；可按需搭配客户端全局配置的 `cad-mcp`（`Codemod3/CAD-MCP`）做交互式局部探查。
+- **临时能力按需启停边界**（[ADR-0034](adr/0034-on-demand-disabled-capabilities.md)）：`letsgo/references/temp-capabilities.md` 仅在当前已启用能力不足以胜任、涉及特定工具链或用户点名未载入能力时才排查禁用清单。纯 Skill 禁用插件及仅需静态文件的复合插件直读 `~/.gemini/config/plugins/<dir>/...` 不改开关；确需运行时 MCP 且通过安全检查（不含 `hooks/`、不缺登录与凭证）时免逐次询问执行 `agy mcp enable` / `agy plugin enable`，任务完结或切题后仅恢复关闭本次自启项，遇含 `agents/` 插件仍严禁调用自定义子智能体（防 4× 扣费）。
+
+## 演进阶段与版本兼容契约
+
+依据 [ADR-0027](adr/0027-bare-xyz-versioning.md) 与 [ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)，本仓库版本号与分发契约遵循以下约定：
+
+- **裸 `x.y.z` 统一格式**：`plugins/letsgo/plugin.json` 的 `version` 以及 Git 发布标签一律使用不带 `v` 前缀的裸 `x.y.z`。
+- **`0.0.x` 制作期契约**：插件处于 `0.0.x` 制作期，从 `0.0.1` 起步并仅递增 `z`；在此阶段允许围绕十个核心技能与规则路由持续打磨。智能体仅被授权递增 `z`，任何 `x` 或 `y` 变更必须经维护者明确同意并在发布时显式传入 `scripts/release.sh --allow-xy-bump x.y.z`。
+- **`1.0.0` 公开推荐分界与 `x/y/z` 语义**：仅当插件正式对外推荐或上架外部技能平台时，才将版本定为 `1.0.0`。进入 `1.0.0` 后：
+  - `x`：重大架构调整、组织形态或品牌代际变更；
+  - `y`：开发期周期批次演进；
+  - `z`：同批次内的功能增补与缺陷修复递增。
+
+## 升级与迁移指南
+
+### 标准升级与版本核验命令
+
+发布新版本 `x.y.z` 后，在仓库根目录同步更新本机 Antigravity 插件、核验已生效版本与 `x.y.z` 一致，并开启新会话使其生效：
+
+```sh
+sh scripts/sync-local-clients.sh
+```
+
+或手工执行安装与版本核验（指向检出目标版本标签的本仓库副本）：
+
+```sh
+agy plugin install plugins/letsgo
+agy plugin list | grep -F 'letsgo'
+```
+
+> 注：请勿直接编辑已安装副本目录 `~/.gemini/config/plugins/letsgo/`，所有修改应在本开发副本完成并经发布流程分发。
+
+### 版本重置或清单布局变更时先卸载再重装
+
+当发生版本序列重置（例如 [ADR-0027](adr/0027-bare-xyz-versioning.md) 将历史 `3.6.0` 重置对齐至 `0.0.10`），或插件根目录布局变更（例如 `0.0.15` 移除多端历史隐藏清单并迁至根级 `plugin.json`）时，先卸载旧安装目录清理历史文件残留，再重新安装并核验版本：
+
+```sh
+agy plugin uninstall letsgo
+agy plugin install plugins/letsgo
+agy plugin list | grep -F 'letsgo'
+```
+
+### Antigravity CLI 实测注意事项
+
+- **本地插件默认禁用须显式执行命令**：仅在本地插件 `plugin.json` 中声明 `"disabled": true` 不会被 `agy plugin list` 视为禁用，须显式运行 `agy plugin disable <插件目录名>`（或在客户端 Customizations 面板切换）写入配置。
+- **子命令不解析 `--help` 标志**：`agy plugin uninstall`、`disable`、`enable` 会将紧随的参数直接视为目标插件目录名（例如 `agy plugin uninstall --help` 会尝试卸载名为 `--help` 的插件），查阅帮助统一运行 `agy plugin --help`。
+- **大体积上游 `SKILL.md` 的校验模式**：第三方上游 `SKILL.md` 正文超过 24,000 字节时，标准 `agy plugin validate <目录>` 正常通过（退出码 `0`），而 `--strict` 会将长度提示判为失败（退出码 `1`）；校验保持原貌的第三方插件包使用不带 `--strict` 的 `agy plugin validate` 即可。
+- **临时启停与热重载边界（2026-12-01 实测）**：
+  - `agy plugin enable/disable <dir>` 写入 `~/.gemini/config/config.json` 时完整保留既有 `plugins`、`sidecars` 与 `userSettings` 全部子键，运行中的 Language Server 对 `GetAllPlugins` 实时返回更新后的 `disabled` 状态，无需重启桌面客户端。
+  - `agy mcp enable/disable <name>` 立即更新 `~/.gemini/config/mcp_config.json` 与 `agy mcp list` 状态；但当前会话单轮内已注入模型的工具清单与工具权限校验在轮内冻结（实测同轮内对刚启用的 `markitdown` 调用 `call_mcp_tool` 报错 `tool convert_to_markdown is not enabled for server markitdown`，而 `list_resources` 可被服务端识别）。规则要求若启用后当前上下文尚无新 MCP 工具声明，应先完成前置工作并极简引导用户进入下一轮、从面板刷新或新开会话，绝不硬猜未挂载工具名空转。
+
+### 历史迁移记录
+
+| 迁移节点 | 变更与重映射说明 | 参考决策 |
+| --- | --- | --- |
+| `0.0.17`（2026-12-01） | 新增显式技能 `cad-qto`（`/letsgo:cad-qto`，含 `scripts/cad_qto.py`），支持 `ODAFileConverter` / `dwg2dxf` 转档与 `ezdxf` 矢量算量（图层长度、面积、块计数、标注提取与 PDF 双轨核验）；技能数由 10 个增至 11 个（显式 10 个） | [ADR-0033](adr/0033-cad-qto-skill.md) |
+| `0.0.16`（2026-11-30） | 整合 `guide`、`matt-flow`、`ui-design` 为配对推进技能 `guide-me`（引导式）与 `handle-it`（托管式），共用 `advance/` 与按领域读取的 `routes/engineering.md`、`routes/interface.md`；`write-an-article` 更名为 `take-notes`（术语改为笔记，兜底目录改为 `notes/`）；插件技能数由 11 个精简为 10 个。旧 `/letsgo:guide` → `/letsgo:guide-me`（需代跑少参与用 `/letsgo:handle-it`）；旧 `/letsgo:matt-flow`、`/letsgo:ui-design` → 依偏好用 `/letsgo:guide-me` 或 `/letsgo:handle-it`；旧 `/letsgo:write-an-article` → `/letsgo:take-notes` | [ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md) |
+| `0.0.15`（2026-11-29） | 收敛为仅支持 Antigravity 单端：移除 `.claude-plugin`/`.codex-plugin`/市场清单/`openai.yaml`，清单迁至根路径 `plugins/letsgo/plugin.json`；机械禁止 `agents/` 防 4× 扣费，收紧 `try-swarm` 与 `orchestration.md` 轻量 `invoke_subagent` / 重型 `/swarm` 配额分层，并适配本地插件化第三方技能与原生 `browser` | [ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md) |
+| `0.0.14`（2026-11-28） | 新增显式技能 `ui-design` 与专属规则 `references/ui-route.md`，`orchestration.md` 扩展为 `matt-flow`、`try-swarm` 与 `ui-design` 共用，技能数由 10 个增至 11 个 | [ADR-0030](adr/0030-ui-design-skill.md) |
+| `0.0.13`（2026-11-26） | 新增共用规则 `orchestration.md`（多工单实施三档择优、编排器互斥择优选一与极简提示词规范），`matt-flow` 实施类新会话提示词脱离前置前缀并改为最小上下文指针，`guide` 规范 6 类触发标签与停下必给极简接力代码块、收尾给出简洁复盘 | [ADR-0029](adr/0029-minimal-prompts-and-orchestrator-choice.md) |
+| `0.0.11`（2026-11-25） | 将 `skill-walk` 更名并扩展为 `guide`（覆盖 skill、MCP 与内置工具），移除 `grill-gate.md` 隐式门禁并放松 `matt-flow` 选型措辞；原 `/letsgo:skill-walk` 迁移至 `/letsgo:guide`，需要拷问收敛后停下可在调用时显式声明 | [ADR-0028](adr/0028-guide-skill-and-rules-update.md) |
+| `0.0.10`（2026-11-25） | 废弃历史带 `v` 前缀标签与 `3.x` 编号序列（原 `v1.0.8` 与 `3.0.0`–`3.6.0` 按演进节点重映射为 `0.0.1`–`0.0.8`，身份迁移后版本记为 `0.0.9`），统一切换为裸 `x.y.z` 标签并从 `0.0.10` 续接；从旧版升级需按上节先卸载旧缓存再重装 | [ADR-0027](adr/0027-bare-xyz-versioning.md) |
+| `0.0.8`（2026-11-24） | 移除 `matt-guide`、将 `swarm-up` 重命名为 `try-swarm`（不再干预任务节奏），新增 `prove-it`、`skill-walk` 与 `grill-gate.md` 收敛门禁，技能数由 9 个增至 10 个 | [ADR-0026](adr/0026-0.0.8-skills-update.md) |
+| `0.0.7`（2026-11-22） | 新增显式技能 `git-wrap`，专门承担多仓库与链接工作树的安全收尾（含长期保护分支校验与清理评估） | [ADR-0025](adr/0025-git-wrap-skill.md) |

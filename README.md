@@ -1,1 +1,35 @@
 # letsgo-skills
+
+本仓库开发仅面向 Antigravity 的 `letsgo` 插件。插件只由技能与规则资料组成，不使用事件钩子或自定义智能体（保持默认智能体 1× 标准配额费率）；使用者通过 Antigravity CLI 或插件面板安装与更新插件，无需在目标业务仓库嵌入安装脚本。
+
+## 安装与更新
+
+| 操作 | 命令 |
+| --- | --- |
+| 安装或更新插件 | `agy plugin install <插件目录>`（指向本仓库下的 `plugins/letsgo`） |
+| 作者发布后同步本机 | `sh scripts/sync-local-clients.sh` |
+| 核验已安装版本 | `agy plugin list \| grep -F 'letsgo'` |
+
+安装或更新后开启新会话生效。
+
+## 技能
+
+| 技能 | Antigravity 调用 | 作用 |
+| --- | --- | --- |
+| `letsgo` | 隐式，按场景自动选用 | 基础规则、共用规则与用户级规则：语言、临时能力按需启停、私人资料与远程连接、浏览器入口、代码输出、文件位置、变更安全、故障报告；用户说“更新我的 letsgo 私人资料：……”时在 `~/.agents/letsgo/personal/` 创建或更新分类私人资料 |
+| `stepping-begin` | `/letsgo:stepping-begin` | 把需求当作明确需求，建立步进会话并给出第一步 |
+| `stepping-doit` | `/letsgo:stepping-doit` | 由智能体执行当前步骤，并展示下一步 |
+| `stepping-finish` | `/letsgo:stepping-finish` | 由智能体完成全部剩余步骤 |
+| `take-notes` | `/letsgo:take-notes` | 按主题（未给主题时整理当前对话）生成一篇长期保存的 Obsidian 笔记，存放到私人资料指定的目录（兜底 `~/.agents/letsgo/generated/product/notes/`） |
+| `cad-qto` | `/letsgo:cad-qto` | 借助 `ODAFileConverter` 或 `dwg2dxf` 与 `ezdxf`（及可选 `cad-mcp`）执行 DWG/DXF 转档、图层审计、长度/面积/块计数/标注提取与 PDF 双轨工程算量核验 |
+| `guide-me` | `/letsgo:guide-me` | **引导式**两阶段推进：现场评估能力、标注 7 类触发标签、在分析与示范点停下提供含完整技能与参数的极简提示词，停在开工停点提供 2～3 个开工选项并经开工门禁集中清空人工事项后实施（按需纳入 `prove-it` 与 `git-wrap`），收尾输出复盘及独立复用／`handle-it` 参考提示词 |
+| `handle-it` | `/letsgo:handle-it` | **托管式**两阶段推进：调用即授权代跑仅显式技能（标为 `仅显式·代跑`），精简分析并在开工停点提供 2～3 个开工选项（优先少停点），经开工门禁清空人工事项后尽量无人值守完成实施与按需验收／Git 收尾，收尾输出简短交付报告 |
+| `prove-it` | `/letsgo:prove-it` | 对当前改动现场评估适合的测试验收层度与方法，给出推荐、轻量、深度三个选项供用户选择后实施 |
+| `try-swarm` | `/letsgo:try-swarm` | 按配额性价比评估当前需求应保持单智能体、改用轻量并行内置 `invoke_subagent`（严禁插件自定义子智能体防 4× 扣费），还是启用原生 `/swarm`，遇同类编排器时现场择优选一并提示避坑，不干预任务执行节奏 |
+| `git-wrap` | `/letsgo:git-wrap` | 全部任务完成后，仅在显式调用（或在开工方案经预选授权）时对涉及的所有 Git 仓库执行英文提交、工作树或任务临时分支向源分支的安全合并与推送，并按安全门槛评估清理工作树与临时分支 |
+
+`letsgo` 是唯一的隐式技能（`user-invocable: false`），手动提到它时只会加载规则；其余 10 个技能均为显式斜杠命令。私人资料只保存在用户本机，安装本身不创建任何用户目录。
+
+## 开发与发布
+
+只在本开发副本修改插件；规范见 [docs/authoring.md](docs/authoring.md)。作者运行 `python3 scripts/validate.py` 校验，使用 `scripts/release.sh x.y.z` 发布版本。版本更新记录见 [CHANGELOG.md](CHANGELOG.md)，兼容边界、演进契约与升级迁移步骤见 [docs/compatibility.md](docs/compatibility.md)。
