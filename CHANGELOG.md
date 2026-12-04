@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.20] - 2026-12-04
+
 ### 变更
 
 - **收敛原生 `/swarm` 协作约定至单一事实源并补充 `letsgo` 按需路由**：将写边界隔离、防 `[stall]` 误报（发起预计 >1 分钟后台长任务前先发不含 `@` 的 `[progress]` 状态备忘）、禁止 worker 内套娃调用其他编排器、看板交接引用 `#seq` 而非重贴长哈希及 ≥3 个大型多端仓配 2 位独立 verifier 约定统一沉淀至 `plugins/letsgo/skills/letsgo/references/orchestration.md`；在隐式技能 `letsgo/SKILL.md` 的 `description` 与条件路由表补充按需读取入口并在 `scripts/validate.py` 纳入必填路由校验；精简 `try-swarm/SKILL.md` 重复段落为单一引用，并同步更新 `docs/authoring.md`、`docs/compatibility.md` 与 `README.md`。
