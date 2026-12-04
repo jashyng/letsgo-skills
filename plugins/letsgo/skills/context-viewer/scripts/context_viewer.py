@@ -47,6 +47,21 @@ CONV_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$")
 SUBAGENT_ID_RE = re.compile(r'"conversationId"\s*:\s*"([a-zA-Z0-9_-]+)"')
 
 
+def _read_varint(buf: bytes, offset: int) -> tuple[int, int]:
+    """Decode one protobuf varint starting at offset and return (value, new_offset)."""
+    val = 0
+    shift = 0
+    length = len(buf)
+    while offset < length and shift < 70:
+        byte = buf[offset]
+        offset += 1
+        val |= (byte & 0x7F) << shift
+        if not (byte & 0x80):
+            return val, offset
+        shift += 7
+    raise ValueError("Invalid protobuf varint")
+
+
 def decode_fields(data: bytes | bytearray | memoryview | None) -> dict[int, list[Any]]:
     """Minimal protobuf wire decoder (unknown fields preserved by tag)."""
     if not data:
@@ -56,30 +71,20 @@ def decode_fields(data: bytes | bytearray | memoryview | None) -> dict[int, list
     offset = 0
     length = len(buf)
 
-    def read_varint() -> int:
-        nonlocal offset
-        val = 0
-        shift = 0
-        while offset < length and shift < 70:
-            byte = buf[offset]
-            offset += 1
-            val |= (byte & 0x7F) << shift
-            if not (byte & 0x80):
-                return val
-            shift += 7
-        raise ValueError("Invalid protobuf varint")
-
     while offset < length:
-        key = read_varint()
+        key, offset = _read_varint(buf, offset)
         num = key >> 3
         wire = key & 7
         if num == 0:
             raise ValueError("Invalid protobuf field")
         if wire == 0:
-            raw_u = read_varint()
+            raw_u, offset = _read_varint(buf, offset)
             val: Any = raw_u - (1 << 64) if raw_u & (1 << 63) else raw_u
         elif wire in (1, 2, 5):
-            size = read_varint() if wire == 2 else (8 if wire == 1 else 4)
+            if wire == 2:
+                size, offset = _read_varint(buf, offset)
+            else:
+                size = 8 if wire == 1 else 4
             if size < 0 or offset + size > length:
                 raise ValueError("Truncated protobuf")
             val = buf[offset : offset + size]
@@ -114,16 +119,10 @@ def _decode_step_indices(raw_values: list[Any]) -> list[int]:
             indices.append(item)
         elif isinstance(item, (bytes, bytearray, memoryview)):
             buf = bytes(item)
-            val = 0
-            shift = 0
-            for byte in buf:
-                val |= (byte & 0x7F) << shift
-                if byte & 0x80:
-                    shift += 7
-                else:
-                    indices.append(val)
-                    val = 0
-                    shift = 0
+            offset = 0
+            while offset < len(buf):
+                val, offset = _read_varint(buf, offset)
+                indices.append(val)
     return indices
 
 
@@ -159,9 +158,9 @@ def _decode_generation(blob: bytes) -> dict[str, Any]:
                     if pb_str(child, 1) == "skills":
                         skill_tokens += int(pb_first(child, 3, 0) or 0)
             if skill_tokens > 0:
-                rem = max(0, tokens - skill_tokens)
-                if rem > 0:
-                    categories.append({"label": label, "tokens": rem})
+                remaining = max(0, tokens - skill_tokens)
+                if remaining > 0:
+                    categories.append({"label": label, "tokens": remaining})
                 categories.append({"label": "Skills", "tokens": skill_tokens})
             elif label and tokens > 0:
                 categories.append({"label": label, "tokens": tokens})
@@ -190,9 +189,9 @@ def _is_compaction_step(status: int | None, step_payload: bytes | None, has_stat
     if step_payload:
         try:
             payload = decode_fields(step_payload)
-            cp = pb_nested(payload, 30)
-            if cp:
-                return bool(pb_str(cp, 5))
+            checkpoint = pb_nested(payload, 30)
+            if checkpoint:
+                return bool(pb_str(checkpoint, 5))
             if has_status and status == 5:
                 return True
             return False
@@ -334,6 +333,30 @@ def _apportion_categories(categories: list[dict[str, Any]], used_tokens: int, ma
     return result
 
 
+def _accumulate_usage(records: list[dict[str, int | str]]) -> tuple[int, int, int, int, int, list[str]]:
+    """Aggregate input/cache/output tokens, latest non-empty request cache, and ordered unique models."""
+    total_input = 0
+    total_cache = 0
+    total_output = 0
+    latest_input = 0
+    latest_cache = 0
+    models_seen: list[str] = []
+    for rec in records:
+        inp = int(rec["input"])
+        cache = int(rec["cache"])
+        out = int(rec["output"])
+        total_input += inp
+        total_cache += cache
+        total_output += out
+        if inp + cache > 0:
+            latest_input = inp
+            latest_cache = cache
+        model = str(rec["model"])
+        if model and (not models_seen or models_seen[-1] != model):
+            models_seen.append(model)
+    return total_input, total_cache, total_output, latest_input, latest_cache, models_seen
+
+
 def inspect_conversation(
     conv_id: str,
     app_data_dir: Path | None = None,
@@ -356,28 +379,8 @@ def inspect_conversation(
     ctx_gens = landed if landed else [g for g in generations if g["context"] is not None]
     latest_gen = ctx_gens[-1] if ctx_gens else None
 
-    total_input = 0
-    total_cache = 0
-    total_output = 0
-    latest_input = 0
-    latest_cache = 0
     drop_compactions = 0
     prev_used = 0
-    models_seen: list[str] = []
-
-    for g in generations:
-        inp = g["inputTokens"]
-        cache = g["cacheReadTokens"]
-        out = g["outputTokens"]
-        total_input += inp
-        total_cache += cache
-        total_output += out
-        if inp + cache > 0:
-            latest_input = inp
-            latest_cache = cache
-        if g["modelName"] and (not models_seen or models_seen[-1] != g["modelName"]):
-            models_seen.append(g["modelName"])
-
     for g in ctx_gens:
         used = g["providerInputTokens"] if g["providerInputTokens"] else (g["context"]["usedTokens"] if g["context"] else 0)
         if prev_used > 0 and used > 0 and used < prev_used * 0.72 and (prev_used - used) > 30000:
@@ -386,20 +389,27 @@ def inspect_conversation(
             prev_used = used
 
     source = "db" if latest_gen else "transcript"
-    if not generations and entries:
-        for step in entries:
-            inp = int(step.get("input_tokens") or 0)
-            cache = int(step.get("cache_read_tokens") or 0)
-            out = int(step.get("output_tokens") or 0)
-            total_input += inp
-            total_cache += cache
-            total_output += out
-            if inp + cache > 0:
-                latest_input = inp
-                latest_cache = cache
-            model = str(step.get("model") or "")
-            if model and (not models_seen or models_seen[-1] != model):
-                models_seen.append(model)
+    if generations:
+        usage_records: list[dict[str, int | str]] = [
+            {
+                "input": g["inputTokens"],
+                "cache": g["cacheReadTokens"],
+                "output": g["outputTokens"],
+                "model": g["modelName"],
+            }
+            for g in generations
+        ]
+    else:
+        usage_records = [
+            {
+                "input": int(step.get("input_tokens") or 0),
+                "cache": int(step.get("cache_read_tokens") or 0),
+                "output": int(step.get("output_tokens") or 0),
+                "model": str(step.get("model") or ""),
+            }
+            for step in entries
+        ]
+    total_input, total_cache, total_output, latest_input, latest_cache, models_seen = _accumulate_usage(usage_records)
 
     if latest_gen:
         ctx_meta = latest_gen["context"] or {}
@@ -533,10 +543,10 @@ def format_report(payload: dict[str, Any], *, show_all: bool = False) -> str:
         else:
             lines.append(f"关联子智能体  {len(subs)} 个：")
             for sub in subs:
-                spct = f"{sub['usedPercent']:.1f}%" if sub["usedPercent"] is not None else "-"
-                shit = f"{sub['cacheHitPercent']:.1f}%" if sub["cacheHitPercent"] is not None else "-"
+                sub_pct = f"{sub['usedPercent']:.1f}%" if sub["usedPercent"] is not None else "-"
+                sub_hit = f"{sub['cacheHitPercent']:.1f}%" if sub["cacheHitPercent"] is not None else "-"
                 lines.append(
-                    f"  • {sub['role']} ({sub['modelName']}) · 上下文 {spct} · 压缩 {sub['compactions']} 次 · 缓存 {shit}"
+                    f"  • {sub['role']} ({sub['modelName']}) · 上下文 {sub_pct} · 压缩 {sub['compactions']} 次 · 缓存 {sub_hit}"
                 )
     return "\n".join(lines)
 
