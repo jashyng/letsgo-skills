@@ -1,6 +1,6 @@
 # 问题追踪器：GitHub
 
-本仓库的 Issue 与规格说明均作为 GitHub Issues（`jashanyng/letsgo-skills`）托管。所有操作请使用 `gh` CLI。
+本仓库的 Issue 与规格说明均作为 GitHub Issues（`jashyng/letsgo-skills`）托管。所有操作请使用 `gh` CLI。
 
 ## 操作规范
 
@@ -16,7 +16,7 @@
 
 仓库信息由 `git remote -v` 自动推断；在本地克隆目录中运行 `gh` 会自动识别。
 
-只向用户自己的仓库（`jashanyng/letsgo-skills`）提交 Issue。除非用户本人拥有 `mattpocock/skills`，否则绝不要向该仓库提交 Issue。在 fork 仓库中，`gh` 可能会默认指向上游父仓库，因此在每次会话首次执行 `gh issue create` 前，先用 `gh repo view --json nameWithOwner` 检查目标仓库；若不是用户自己的仓库，需先与用户确认。
+只向用户自己的仓库（`jashyng/letsgo-skills`）提交 Issue。除非用户本人拥有 `mattpocock/skills`，否则绝不要向该仓库提交 Issue。在 fork 仓库中，`gh` 可能会默认指向上游父仓库，因此在每次会话首次执行 `gh issue create` 前，先用 `gh repo view --json nameWithOwner` 检查目标仓库；若不是用户自己的仓库，需先与用户确认。
 
 ## 将 Pull Request 作为分流入口（Triage Surface）
 

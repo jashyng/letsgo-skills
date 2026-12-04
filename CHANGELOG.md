@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 变更
+
+- **更新作者与仓库迁移引用**：将插件清单 `plugins/letsgo/plugin.json` 的 `author.name` 设为 `Jashon Yang`、`author.url` 设为 `https://github.com/jashyng`、`repository` 设为 `https://github.com/jashyng/letsgo-skills`，并同步更新 `AGENTS.md` 与 `docs/agents/issue-tracker.md` 等仓库引用至 `jashyng/letsgo-skills`。
+
 ## [0.0.18] - 2026-12-01
 
 ### 新增
