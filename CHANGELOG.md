@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.21] - 2026-12-04
+
 ### 新增
 
 - **新增显式技能 `context-viewer`（`/letsgo:context-viewer`）及内置只读脚本 `scripts/context_viewer.py`**（[ADR-0035](docs/adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)）：零外部依赖只读解析 `$ANTIGRAVITY_APP_DATA_DIR/conversations/<id>.db` 与 `transcript.jsonl`，以极简紧凑卡片报告当前会话及可选 `--all` 关联子智能体的上下文窗口占用百分比与分项占比、已压缩次数、本轮与会话累计缓存命中率及使用模型（推荐配合 `/btw /letsgo:context-viewer` 无污染调用）。
