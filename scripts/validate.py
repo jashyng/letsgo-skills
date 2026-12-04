@@ -33,6 +33,9 @@ EXPECTED_SKILLS = {
     "prove-it",
     "try-swarm",
     "git-wrap",
+    "context-viewer",
+    "script-it",
+    "help",
 }
 BASE_ROUTE = "../letsgo/references/language.md"
 EXPLICIT_ROUTES = (BASE_ROUTE,)
@@ -52,6 +55,17 @@ STEPPING_ROUTES = (
     "../letsgo/references/stepping/workflow.md",
     "../letsgo/references/stepping/instruction-format.md",
 )
+SCRIPT_IT_ROUTES = (
+    BASE_ROUTE,
+    "../letsgo/references/output.md",
+    "../letsgo/references/file-paths.md",
+    "../letsgo/references/change-safety.md",
+    "../letsgo/references/personal-context.md",
+)
+HELP_ROUTES = (
+    BASE_ROUTE,
+    "../letsgo/SKILL.md",
+)
 SKILL_ROUTE_MAP = {
     RULES_SKILL: (
         "references/language.md",
@@ -64,6 +78,8 @@ SKILL_ROUTE_MAP = {
     "stepping-begin": STEPPING_ROUTES,
     "stepping-doit": STEPPING_ROUTES,
     "stepping-finish": STEPPING_ROUTES,
+    "script-it": SCRIPT_IT_ROUTES,
+    "help": HELP_ROUTES,
 }
 # Paths and names that existed before the Antigravity-only consolidation and must not come back.
 LEGACY_PATTERNS = (

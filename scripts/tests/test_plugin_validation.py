@@ -230,6 +230,40 @@ class PluginValidationTests(unittest.TestCase):
         self.edit(f"{SKILLS}/git-wrap/SKILL.md", "disable-model-invocation: true\n", "")
         self.assertRejected("git-wrap: must be explicit-only")
 
+    def test_new_skills_must_be_explicit_and_link_required_routes(self) -> None:
+        for skill in ("context-viewer", "script-it", "help"):
+            with self.subTest(explicit=skill):
+                rel = f"{SKILLS}/{skill}/SKILL.md"
+                path = self.fixture / rel
+                original = path.read_text(encoding="utf-8")
+                try:
+                    self.edit(rel, "disable-model-invocation: true\n", "")
+                    self.assertRejected(f"{skill}: must be explicit-only")
+                finally:
+                    path.write_text(original, encoding="utf-8")
+
+        route_cases = (
+            ("context-viewer", "(../letsgo/references/language.md)", "../letsgo/references/language.md"),
+            ("script-it", "(../letsgo/references/language.md)", "../letsgo/references/language.md"),
+            ("script-it", "(../letsgo/references/output.md)", "../letsgo/references/output.md"),
+            ("script-it", "(../letsgo/references/file-paths.md)", "../letsgo/references/file-paths.md"),
+            ("script-it", "(../letsgo/references/change-safety.md)", "../letsgo/references/change-safety.md"),
+            ("script-it", "(../letsgo/references/personal-context.md)", "../letsgo/references/personal-context.md"),
+            ("help", "(../letsgo/references/language.md)", "../letsgo/references/language.md"),
+            ("help", "(../letsgo/SKILL.md)", "../letsgo/SKILL.md"),
+        )
+        for skill, target, route in route_cases:
+            with self.subTest(skill=skill, route=route):
+                rel = f"{SKILLS}/{skill}/SKILL.md"
+                path = self.fixture / rel
+                original = path.read_text(encoding="utf-8")
+                try:
+                    replacement = "(../letsgo/references/output.md)" if target == "(../letsgo/SKILL.md)" else "(../letsgo/SKILL.md)"
+                    self.replace_all(rel, target, replacement)
+                    self.assertRejected(f"{skill}: missing route {route}")
+                finally:
+                    path.write_text(original, encoding="utf-8")
+
     def test_broken_link_is_rejected(self) -> None:
         self.append(f"{SKILLS}/letsgo/SKILL.md", "\n[缺失](references/missing.md)\n")
         self.assertRejected("broken link")

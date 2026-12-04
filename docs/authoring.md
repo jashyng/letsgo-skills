@@ -4,7 +4,7 @@
 
 ## 布局
 
-唯一的技能目录位于 `plugins/letsgo/skills/`，只含 11 个技能；根清单位于 `plugins/letsgo/plugin.json`：
+唯一的技能目录位于 `plugins/letsgo/skills/`，只含 14 个技能；根清单位于 `plugins/letsgo/plugin.json`：
 
 ```text
 plugins/letsgo/
@@ -17,16 +17,19 @@ plugins/letsgo/
     │       ├── routes/         按需求领域读取的工程交付与界面设计路线
     │       ├── orchestration.md 供 letsgo（按需路由）、guide-me、handle-it 与 try-swarm 共用的实施形态、原生 /swarm 协作约定与极简提示词规范
     │       └── stepping/       步进专用规则（workflow.md#进度标识 亦供 guide-me 与 handle-it 沿用）
-    ├── stepping-begin/
+    ├── stepping-begin/         显式技能：建立步进会话（默认仅变动步骤，--full 含只读）
     ├── stepping-doit/
     ├── stepping-finish/
     ├── take-notes/             显式技能：生成长期保存的 Obsidian 笔记
     ├── cad-qto/                显式技能：DWG/DXF 转档与矢量算量提取（含 scripts/cad_qto.py）
-    ├── guide-me/               显式技能：引导式两阶段推进需求并教学手写调用
-    ├── handle-it/              显式技能：托管式两阶段推进需求并代跑仅显式技能
+    ├── guide-me/               显式技能：引导式两阶段推进需求并教学手写调用（与 handle-it 互斥）
+    ├── handle-it/              显式技能：托管式两阶段推进需求并代跑仅显式技能（与 guide-me 互斥）
     ├── prove-it/               显式技能：对当前改动现场评估测试验收层度，三选一后实施
     ├── try-swarm/              显式技能：按配额性价比在单智能体、并行 invoke_subagent 与原生 swarm 间择优
-    └── git-wrap/               显式技能：对涉及仓库执行英文提交、向源分支安全合并推送与清理评估
+    ├── git-wrap/               显式技能：对涉及仓库执行英文提交、向源分支安全合并推送与清理评估
+    ├── context-viewer/         显式技能：只读查看上下文窗口、压缩次数、缓存命中率与模型（含 scripts/context_viewer.py）
+    ├── script-it/              显式技能：完成任务并沉淀健壮、参数化、可复用的脚本
+    └── help/                   显式技能：实时输出极简版插件规则、术语、技能与流程速览
 ```
 
 - 一条规则只写在 `letsgo/references/` 的一个文件里，其他文件链接它；显式技能以 `../letsgo/references/...` 引用（`advance/` 与 `routes/` 供 `guide-me` 与 `handle-it` 共用，`orchestration.md` 供 `letsgo`、`guide-me`、`handle-it` 与 `try-swarm` 共用）。`SKILL.md` 保持简短。
@@ -37,7 +40,7 @@ plugins/letsgo/
 | 技能 | `name` | 调用 |
 | --- | --- | --- |
 | `letsgo` | `letsgo` | 隐式：无 `disable-model-invocation`，`user-invocable: false` |
-| `stepping-*`、`take-notes`、`cad-qto`、`guide-me`、`handle-it`、`prove-it`、`try-swarm`、`git-wrap` | `letsgo:<目录名>` | 显式：`disable-model-invocation: true`，写作 `/letsgo:<目录名>` |
+| `stepping-*`、`take-notes`、`cad-qto`、`guide-me`、`handle-it`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help` | `letsgo:<目录名>` | 显式：`disable-model-invocation: true`，写作 `/letsgo:<目录名>` |
 
 Antigravity 不会在技能 `name` 前自动拼接插件名，因此显式技能保留 `letsgo:` 命名空间前缀以提供 `/letsgo:<名称>` 调用形式。`agy plugin validate plugins/letsgo` 正常通过；带 `--strict` 参数时会因 `name` 与目录名不一致报预期警告。
 

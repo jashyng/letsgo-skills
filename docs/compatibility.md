@@ -12,16 +12,18 @@
 
 ### 技能布局与配额红线
 
-插件仅包含唯一 `plugins/letsgo/skills/` 目录，共 11 个技能（[ADR-0018](adr/0018-single-skills-directory.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)）：
+插件仅包含唯一 `plugins/letsgo/skills/` 目录，共 14 个技能（[ADR-0018](adr/0018-single-skills-directory.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)）：
 
 - 隐式基础规则技能：`letsgo`（`name: "letsgo"`，`user-invocable: false`）。
-- 显式技能（共 10 个，均配置 `disable-model-invocation: true`，`name` 为 `letsgo:<目录名>`）：`stepping-begin`、`stepping-doit`、`stepping-finish`、`take-notes`、`cad-qto`、`guide-me`、`handle-it`、`prove-it`、`try-swarm`、`git-wrap`。
+- 显式技能（共 13 个，均配置 `disable-model-invocation: true`，`name` 为 `letsgo:<目录名>`）：`stepping-begin`、`stepping-doit`、`stepping-finish`、`take-notes`、`cad-qto`、`guide-me`、`handle-it`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`。
 - **防 4× 扣费与无钩子边界**（[ADR-0010](adr/0010-no-hooks-skills-carry-rules.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)）：`letsgo` 插件不使用任何生命周期事件钩子（`hooks/`、`rules/`、`hooks` 字段），也不包含任何 `agents/` 自定义智能体或 `openai.yaml`（防止触发自定义智能体 4× 扣费），均由 `scripts/validate.py` 机械拦截。
 
 ### 依赖前置与运行边界
 
-- **`guide-me` 与 `handle-it` 能力评估、7 类触发标签与两阶段开工边界**：
-  - 两者共用能力范围优先级（本次消息 > 上下文明确“用 X 来做” > 默认全部能力）、范围外更优能力直接采用（加注`（范围外）`）及不适配纠偏规则，基于会话已载入清单及候选的 `SKILL.md` / MCP Schema 现场评估，不建持久化能力索引文件；过程说明行固定标注 7 类触发标签（`可隐式`、`仅显式`、`场景命中`、`内部路由`、`MCP 直调`、`内置工具`、`原生命令`；托管式代跑标为 `仅显式·代跑`）。
+- **`guide-me` 与 `handle-it` 能力评估、参数与互斥边界**：
+  - 两者共用能力范围优先级（本次消息 `--skills` 参数或自然语言指定 > 上下文明确“用 X 来做” > 默认全部能力）、范围外更优能力直接采用（加注`（范围外）`）及不适配纠偏规则，基于会话已载入清单及候选的 `SKILL.md` / MCP Schema 现场评估，不建持久化能力索引文件；过程说明行固定标注 7 类触发标签（`可隐式`、`仅显式`、`场景命中`、`内部路由`、`MCP 直调`、`内置工具`、`原生命令`；托管式代跑标为 `仅显式·代跑`）。
+  - **互斥与 `swarm` 消歧**：引导式与托管式互为排斥（筛选互不纳入、同消息同调二选一、`guide-me` 收尾不再附带 `handle-it` 提示词）；在两者语境中 `swarm` 或 `/swarm` 一律指代 Antigravity 原生 `/swarm`，能力初筛默认排除 `letsgo:try-swarm`。
+  - **按需评估工程质量与前置锁死**：在分析阶段现场评估是否选用 `tdd`、`code-review` 或 `implement`（不适用于简单微改或非编码任务时不强加）；一旦选用，须在开工停点前确认并锁定测试接缝与审查基点／Spec 来源（单任务优选 `/implement`，多工单 `/swarm` 优先逐单 `tdd` + 收口双轴 `code-review` 清零），无论是否附带额外提示词均透传至 `/swarm` 派单与托管自动推进。
   - 缺失必要支持或域内参考能力族（`mattpocock-skills`、`ui-ux-pro-max` 等）未生效时，按 `letsgo/references/temp-capabilities.md` 优先排查本机已安装但处于禁用状态的插件与 MCP（纯技能／静态规则直接按路径直读免改全局开关；确需运行时 MCP 且通过安全检查的按需自动启停，不列入人工开工清单）或是否因上下文预算被挤出；确未安装时再检索官方市场（`search_marketplace`，必要时 `search_web`）并只报告不安装，仅将缺安装、缺登录凭证、含钩子确认或未热重载需手动刷新事项列入开工清单。
   - **两阶段与开工停点**：分析阶段结束必须在开工停点停下（无例外），提供 2～3 个开工选项（单会话直推、任务图编排 `/implement-spec`、协同编排 `/swarm`、分段实施、长程托管 `/goal`）；仅当需求适合且推荐时按需实读 `prove-it` 与 `git-wrap` 的 `SKILL.md` 纳入预选预授权方案，实施阶段第 1 步先经开工门禁集中清空经核查确实缺失的人工事项。Antigravity 可识别单条消息任意位置的多个斜杠命令，且 `/goal` 不会阻止交互式技能提问，因此长程选项须将已确认选择前置写入开工提示词。
 - **领域路线与参考能力族解耦**：`references/routes/engineering.md`（工程交付）与 `references/routes/interface.md`（界面设计，含 Web `--tokens css` 与移动／原生桌面 `--tokens dtcg` 双轨及产物隔离）按需求领域读取；即使宿主机未安装 `mattpocock-skills` 或 `ui-ux-pro-max`，两份路线中的通用阶段与质量要求仍独立生效。
@@ -29,6 +31,9 @@
 - **本机私人资料隔离**：宿主主机、SSH、域名与默认产出目录等私人事实仅保存于当前用户本机 `~/.agents/letsgo/personal/`（入口为 `index.md`），`take-notes` 等交付笔记存放在指定目录、`outputs.md` 记录的目录或兜底目录 `~/.agents/letsgo/generated/product/notes/`；安装或升级插件本身不会创建用户目录，也不会改写用户的全局 `GEMINI.md` 或客户端配置文件。
 - **`cad-qto` CAD/DWG 解析依赖边界**：内置 `scripts/cad_qto.py` 依赖 `uv` 与 `ezdxf` 执行 `.dxf` 矢量算量统计；处理 `.dwg` 二进制图纸时优先调用本机 `ODAFileConverter`（官方免费工具，对中文与天正 T3 保真度最高），未安装时自动回退至开源 `dwg2dxf`（`libredwg`），并要求结合 PDF 渲染图做双轨复核；可按需搭配客户端全局配置的 `cad-mcp`（`Codemod3/CAD-MCP`）做交互式局部探查。
 - **临时能力按需启停边界**（[ADR-0034](adr/0034-on-demand-disabled-capabilities.md)）：`letsgo/references/temp-capabilities.md` 仅在当前已启用能力不足以胜任、涉及特定工具链或用户点名未载入能力时才排查禁用清单。纯 Skill 禁用插件及仅需静态文件的复合插件直读 `~/.gemini/config/plugins/<dir>/...` 不改开关；确需运行时 MCP 且通过安全检查（不含 `hooks/`、不缺登录与凭证）时免逐次询问执行 `agy mcp enable` / `agy plugin enable`，任务完结或切题后仅恢复关闭本次自启项，遇含 `agents/` 插件仍严禁调用自定义子智能体（防 4× 扣费）。
+- **`stepping-begin` 模式参数边界**：默认不传参数（或传 `--simple`）时仅将涉及状态变动的动作拆入步进列表，前置只读盘点与调查由智能体在展示第 1 步前内部完成（纯只读任务保留单步 `只读` 或 `报告` 兜底）；传 `--full`（兼容 `--total`、`--fully`）时才纳入只读步骤。
+- **`context-viewer` 与 `/btw` 边界**：内置 `scripts/context_viewer.py` 仅依赖 Python 标准库（`sqlite3` `mode=ro` 只读查询 `$ANTIGRAVITY_APP_DATA_DIR/conversations/<id>.db` 与 `transcript.jsonl`），不依赖任何外部插件。`/btw` 为 Antigravity 宿主原生斜杠命令，须由用户在输入框发送 `/btw /letsgo:context-viewer` 在旁支标签页无污染查看，亦支持直接 `/letsgo:context-viewer` 调用；若受限终端沙箱或 CLI `/btw` 模式拦截工作区外 `~/.gemini/antigravity/` 读取，须放行只读权限或改在主对话查看。
+- **`script-it` 与 `help` 运行边界**：`script-it` 优先按“参数 `--out`／自然语言 > 私人资料 `outputs.md` > 现场推荐（仓内 `scripts/`／个人 `~/.agents/letsgo/generated/scripts/`／服务目录）”落盘，参考或增强 `--use` 已有脚本时遵守 `change-safety.md` 备份边界；`help` 实时读取当前插件 `plugin.json` 与 `skills/*/SKILL.md` 输出速览，不硬编码过期版本。
 
 ## 演进阶段与版本兼容契约
 
@@ -83,6 +88,7 @@ agy plugin list | grep -F 'letsgo'
 
 | 迁移节点 | 变更与重映射说明 | 参考决策 |
 | --- | --- | --- |
+| `0.0.21`（2026-12-04） | 新增三个显式技能：`context-viewer`（`/letsgo:context-viewer`，含只读 `scripts/context_viewer.py`，推荐配合 `/btw` 使用）、`script-it`（`/letsgo:script-it`）与 `help`（`/letsgo:help`）；`guide-me` 与 `handle-it` 确立双向互斥、`--skills` 参数、`swarm` 指代原生 `/swarm` 消歧以及按需评估并预锁 `tdd`/`code-review`/`implement` 接缝与基点；`stepping-begin` 默认仅拆变动步骤、支持 `--full`/`--simple` 参数；技能总数由 11 个增至 14 个（显式 13 个） | [ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md) |
 | `0.0.17`（2026-12-01） | 新增显式技能 `cad-qto`（`/letsgo:cad-qto`，含 `scripts/cad_qto.py`），支持 `ODAFileConverter` / `dwg2dxf` 转档与 `ezdxf` 矢量算量（图层长度、面积、块计数、标注提取与 PDF 双轨核验）；技能数由 10 个增至 11 个（显式 10 个） | [ADR-0033](adr/0033-cad-qto-skill.md) |
 | `0.0.16`（2026-11-30） | 整合 `guide`、`matt-flow`、`ui-design` 为配对推进技能 `guide-me`（引导式）与 `handle-it`（托管式），共用 `advance/` 与按领域读取的 `routes/engineering.md`、`routes/interface.md`；`write-an-article` 更名为 `take-notes`（术语改为笔记，兜底目录改为 `notes/`）；插件技能数由 11 个精简为 10 个。旧 `/letsgo:guide` → `/letsgo:guide-me`（需代跑少参与用 `/letsgo:handle-it`）；旧 `/letsgo:matt-flow`、`/letsgo:ui-design` → 依偏好用 `/letsgo:guide-me` 或 `/letsgo:handle-it`；旧 `/letsgo:write-an-article` → `/letsgo:take-notes` | [ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md) |
 | `0.0.15`（2026-11-29） | 收敛为仅支持 Antigravity 单端：移除 `.claude-plugin`/`.codex-plugin`/市场清单/`openai.yaml`，清单迁至根路径 `plugins/letsgo/plugin.json`；机械禁止 `agents/` 防 4× 扣费，收紧 `try-swarm` 与 `orchestration.md` 轻量 `invoke_subagent` / 重型 `/swarm` 配额分层，并适配本地插件化第三方技能与原生 `browser` | [ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md) |

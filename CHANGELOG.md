@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **新增显式技能 `context-viewer`（`/letsgo:context-viewer`）及内置只读脚本 `scripts/context_viewer.py`**（[ADR-0035](docs/adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)）：零外部依赖只读解析 `$ANTIGRAVITY_APP_DATA_DIR/conversations/<id>.db` 与 `transcript.jsonl`，以极简紧凑卡片报告当前会话及可选 `--all` 关联子智能体的上下文窗口占用百分比与分项占比、已压缩次数、本轮与会话累计缓存命中率及使用模型（推荐配合 `/btw /letsgo:context-viewer` 无污染调用）。
+- **新增显式技能 `script-it`（`/letsgo:script-it`）**（[ADR-0035](docs/adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)）：在实现用户需求的同时生成或完善健壮、参数化、带 `--help`/输入校验/中文运行阶段日志与按需 `--dry-run` 的可复用脚本；支持 `--out` 指定路径与 `--use` 复用备份增强已有脚本，路径遵循“参数/自然语言 > 私人资料 `outputs.md` > 现场评估推荐”并克制建议写入私人资料。
+- **新增显式技能 `help`（`/letsgo:help`）**（[ADR-0035](docs/adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)）：实时核对 `plugin.json` 与 `skills/*/SKILL.md` 现状，输出极其精简的插件速览（基础规则、专有名称速查、全部 14 个技能一览表及核心单行 `→` 执行流程），支持按技能名、`terms` 或 `rules` 聚焦查看。
+
+### 变更
+
+- **优化 `guide-me` 与 `handle-it` 的工程闭环、参数、互斥与 `swarm` 消歧**（[ADR-0035](docs/adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)）：更新 `advance/core.md`、`advance/kickoff.md`、`orchestration.md`、`routes/engineering.md`、`guide-me/SKILL.md` 与 `handle-it/SKILL.md`：分析阶段按需评估是否选用 `tdd`/`code-review`/`implement`（不强加），一旦选用即在开工前锁定测试接缝与审查基点／Spec 来源并透传至 `/swarm` 派单与托管自动推进；确立两技能双向互斥并移除 `guide-me` 收尾的 `handle-it` 提示词；新增 `--skills` 参数支持；明确 `swarm`/`/swarm` 指代原生 `/swarm` 并排除 `letsgo:try-swarm`。
+- **为 `stepping-begin` 增加 `--full`/`--simple` 模式参数支持**（[ADR-0035](docs/adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)）：默认模式（无参数或 `--simple`）下前置只读盘点由智能体在展示第 1 步前内部完成，步进仅保留变动步骤（纯只读任务保留单步兜底）；传 `--full`（兼容 `--total`、`--fully`）时将只读步骤一并纳入步进会话。
+- **同步清单、校验门禁、单元测试与仓库文档**：更新 `plugins/letsgo/plugin.json` 描述、`scripts/validate.py`（`EXPECTED_SKILLS` 扩至 14 个及专属路由校验）、`scripts/tests/test_plugin_validation.py`、`scripts/tests/test_context_viewer.py`、`README.md`、`docs/authoring.md`、`docs/compatibility.md` 与 `GLOSSARY.md`。
+
 ## [0.0.20] - 2026-12-04
 
 ### 变更
