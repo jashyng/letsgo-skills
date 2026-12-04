@@ -138,6 +138,10 @@ class PluginValidationTests(unittest.TestCase):
         self.replace_all(f"{SKILLS}/letsgo/SKILL.md", "(references/temp-capabilities.md)", "(references/language.md)")
         self.assertRejected("letsgo: missing route references/temp-capabilities.md")
 
+    def test_letsgo_skill_must_link_orchestration(self) -> None:
+        self.replace_all(f"{SKILLS}/letsgo/SKILL.md", "(references/orchestration.md)", "(references/language.md)")
+        self.assertRejected("letsgo: missing route references/orchestration.md")
+
     def test_explicit_skill_must_disable_model_invocation(self) -> None:
         self.edit(f"{SKILLS}/stepping-doit/SKILL.md", "disable-model-invocation: true\n", "")
         self.assertRejected("stepping-doit: must be explicit-only")

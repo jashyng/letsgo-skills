@@ -16,7 +16,7 @@
 
 | 技能 | Antigravity 调用 | 作用 |
 | --- | --- | --- |
-| `letsgo` | 隐式，按场景自动选用 | 基础规则、共用规则与用户级规则：语言、临时能力按需启停、私人资料与远程连接、浏览器入口、代码输出、文件位置、变更安全、故障报告；用户说“更新我的 letsgo 私人资料：……”时在 `~/.agents/letsgo/personal/` 创建或更新分类私人资料 |
+| `letsgo` | 隐式，按场景自动选用 | 基础规则、共用规则与用户级规则：语言、临时能力按需启停、实施形态与原生 `/swarm` 协作约定、私人资料与远程连接、浏览器入口、代码输出、文件位置、变更安全、故障报告；用户说“更新我的 letsgo 私人资料：……”时在 `~/.agents/letsgo/personal/` 创建或更新分类私人资料 |
 | `stepping-begin` | `/letsgo:stepping-begin` | 把需求当作明确需求，建立步进会话并给出第一步 |
 | `stepping-doit` | `/letsgo:stepping-doit` | 由智能体执行当前步骤，并展示下一步 |
 | `stepping-finish` | `/letsgo:stepping-finish` | 由智能体完成全部剩余步骤 |

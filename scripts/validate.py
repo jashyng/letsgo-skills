@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -52,7 +53,11 @@ STEPPING_ROUTES = (
     "../letsgo/references/stepping/instruction-format.md",
 )
 SKILL_ROUTE_MAP = {
-    RULES_SKILL: ("references/language.md", "references/temp-capabilities.md"),
+    RULES_SKILL: (
+        "references/language.md",
+        "references/temp-capabilities.md",
+        "references/orchestration.md",
+    ),
     "guide-me": ADVANCE_ROUTES,
     "handle-it": ADVANCE_ROUTES,
     "try-swarm": TRY_SWARM_ROUTES,
@@ -557,6 +562,34 @@ def check_governance_docs(errors: list[str], root: Path = ROOT) -> None:
     errors.extend(changelog_guard.validate_governance_docs(root, version))
 
 
+def _run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(root), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+
+
+def check_git_hooks_warning(root: Path = ROOT) -> str | None:
+    """Warn in non-CI Git work trees when .githooks exists but core.hooksPath is not '.githooks'."""
+    if os.environ.get("CI") or not (root / ".githooks").is_dir():
+        return None
+    worktree_res = _run_git(root, "rev-parse", "--is-inside-work-tree")
+    if worktree_res is None or worktree_res.returncode != 0 or worktree_res.stdout.strip() != "true":
+        return None
+    hooks_res = _run_git(root, "config", "--get", "core.hooksPath")
+    if hooks_res is not None and hooks_res.returncode == 0 and hooks_res.stdout.strip() == ".githooks":
+        return None
+    return (
+        "[WARN] .githooks is not activated (core.hooksPath != '.githooks'); "
+        "run `git config core.hooksPath .githooks` to enable pre-commit checks."
+    )
+
+
 def validate_repo(root: Path = ROOT) -> list[str]:
     """Run all structural and governance checks against the given repository root."""
     errors: list[str] = []
@@ -571,6 +604,9 @@ def validate_repo(root: Path = ROOT) -> list[str]:
 
 
 def main(root: Path = ROOT) -> int:
+    warning = check_git_hooks_warning(root)
+    if warning:
+        print(warning, file=sys.stderr)
     errors = validate_repo(root)
     if errors:
         print("\n".join(f"ERROR: {e}" for e in errors))

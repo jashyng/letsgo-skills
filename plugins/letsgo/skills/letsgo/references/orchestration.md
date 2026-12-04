@@ -1,6 +1,6 @@
 # 实施形态与极简提示词
 
-适用于 `letsgo:guide-me`、`letsgo:handle-it` 与 `letsgo:try-swarm` 共用的实施形态择优、编排器互斥与极简提示词规范。
+适用于 `letsgo`（原生 `/swarm` 或多智能体编排场景）、`letsgo:guide-me`、`letsgo:handle-it` 与 `letsgo:try-swarm` 共用的实施形态择优、编排器互斥、原生 `/swarm` 协作约定与极简提示词规范。
 
 ## 1. 五种实施形态择优
 
@@ -31,3 +31,13 @@ Antigravity 原生 `/swarm` 与同类多代理／任务图编排器（如 `imple
     - 单仓整套规格：`/implement-spec <spec>`
     - 长程托管整套规格加收尾：`/goal /implement-spec <spec>，验收选 A，收尾 /letsgo:git-wrap`
     - 跨仓／多门禁原生协同：`/swarm 按依赖逐单 /implement <spec或工单范围>`
+
+## 4. 原生 `/swarm` 协作约定
+
+启用原生 `/swarm` 或多智能体协同后，除严禁触发第三方插件自定义子智能体（防 4× 扣费）外，统一遵守以下约定：
+
+- **写边界隔离与主智能体汇总**：不同智能体不得同时修改同一批文件（多人并行写仓时按目录／模块或 `workspace: "share"` / `"branch"` 隔离），由主智能体或指定负责人集成汇总并验证后再交付。
+- **防 `[stall]` 误报**：worker 发起预计 >1 分钟的后台长任务（如编译、测试、`gh run watch` 等）前，先在共享消息板发一条不含 `@` 的 `[progress]` 状态备忘（说明执行中的任务，避免误唤醒等待成员）；coordinator 收到 monitor 的 `[stall]` 通知时，先核查活跃成员与后台长任务进度，再决定是否干预。
+- **禁止 worker 内套娃调用其他编排器**：各 worker 只调用单任务粒度能力（如 `/implement`、`/tdd`），严禁在 worker 内套娃调用 `implement-spec`、`run_workflow` 或其他多代理／任务图编排器。
+- **看板交接引用 `#seq` 而非重贴长哈希**：在消息板交接、引述前文或汇报验收时，直接引用消息序号（如 `#4`），无需重复摘抄正文或重贴长哈希（仅首次交付产物或门禁明确要求核验时附对应精确 SHA）。
+- **大型跨仓并行配 2 位独立 verifier**：当 ≥3 个大型多端仓并行推进时，建议拆分配备 2 位独立 verifier（例如按 Web/Server 与移动端／文档分流），避免单一审查排队瓶颈。
