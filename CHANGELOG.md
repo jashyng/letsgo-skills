@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.23] - 2026-12-05
+
 ### 新增
 
 - **新增显式技能 `hint-me`（`/letsgo:hint-me`），采用“提示式”推进方式**（[ADR-0037](docs/adr/0037-hint-me-replaces-guide-me-and-handle-it.md)）：
