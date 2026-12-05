@@ -25,7 +25,7 @@ Antigravity 原生 `/swarm` 与同类多代理／任务图编排器（如 `imple
 - **元信息外置**：依赖顺序、涉及仓库、是否可并行与人工门禁提醒等写在代码块外，用极简短语标注。
 - **Antigravity 多斜杠命令识别与前缀规则**：
   - Antigravity 可在单条消息的任意位置同时识别多个斜杠命令（例如将 `/goal` 与 `/implement-spec` 或 `/letsgo:git-wrap` 写在同一条提示词中）；
-  - 新会话进入明确实施形态且开工清单已在当前会话清空时，直接给出目标原生命令组合，不在新会话提示词内或代码块外附加 `letsgo:hint-me`；若同会话先压缩上下文再推进，先单独发送 `/compact`，压缩完成后再发送 1 行推进提示词；
+  - 新会话进入明确实施形态且开工清单已在当前会话清空时，直接给出目标原生命令组合，不在新会话提示词内或代码块外附加 `letsgo:hint-me`；Antigravity 将 `/compact` 识别为独立压缩动作，若按[开工与续接规范](advance/kickoff.md)先压缩再推进，勿将长推进指令混在同一条 `/compact` 消息中；
   - 常用原生写法示例：
     - 单单：`/implement <工单或指针>`
     - 单仓整套规格：`/implement-spec <spec>`
@@ -41,4 +41,4 @@ Antigravity 原生 `/swarm` 与同类多代理／任务图编排器（如 `imple
 - **禁止 worker 内套娃调用其他编排器**：各 worker 只调用单任务粒度能力（如 `/implement`、`/tdd`），严禁在 worker 内套娃调用 `implement-spec`、`run_workflow` 或其他多代理／任务图编排器。
 - **看板交接引用 `#seq` 而非重贴长哈希**：在消息板交接、引述前文或汇报验收时，直接引用消息序号（如 `#4`），无需重复摘抄正文或重贴长哈希（仅首次交付产物或门禁明确要求核验时附对应精确 SHA）。
 - **大型跨仓并行配 2 位独立 verifier**：当 ≥3 个大型多端仓并行推进时，建议拆分配备 2 位独立 verifier（例如按 Web/Server 与移动端／文档分流），避免单一审查排队瓶颈。
-- **透传前置工程约束**：若本轮按[工程交付路线](routes/engineering.md)选用了 `tdd` 或 `code-review`，须将其已锁定的接缝与基点写入开工提示词与 worker `brief`（若按需生成了开工单 `kickoff.md` 则一并记入）。
+- **透传前置工程约束**：按[工程交付路线](routes/engineering.md)选用 `tdd` 或 `code-review` 时，同步将该路线要求锁定的接缝与基点透传至本轮派单 `brief` 与按需生成的交接载体。
