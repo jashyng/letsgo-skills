@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.22] - 2026-12-05
+
 ### 新增
 
 - **新增仓外单向 `Gemini 导出包` 构建脚本 `scripts/export_gemini.py` 及测试套件 `scripts/tests/test_export_gemini.py`**（[ADR-0036](docs/adr/0036-slash-hidden-letsgo-and-gemini-export.md)）：面向个人 Gemini 客户端以最精简方式提供 `letsgo` 基础规则与本机私人资料支持，默认输出至仓外 `~/.agents/letsgo/generated/gemini/`（目录 `0700`、文件 `0600`），包含 4 句浓缩常驻指令 `GEMINI-INSTRUCTIONS.md` 与单包自包含隐式技能 `letsgo.zip`（含目录速查、科学上网／住宅 IP 口径、6 要素故障报告骨架、云端资料更新引导及内置私人资料副本）；内置凭据扫描硬阻断（零敏感原文回显）、非敏感主机别名／域名脱敏提取（支持 `--no-entity-hints` 关闭）、无私人资料优雅降级与 `.zip` 结构校验。
