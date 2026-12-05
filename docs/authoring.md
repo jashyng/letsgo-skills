@@ -1,10 +1,10 @@
 # 编写 letsgo 插件
 
-本仓库是开发副本；用户通过 Antigravity CLI 或插件面板安装 `plugins/letsgo/`。仓库脚本只服务作者的校验、发布、本机同步与仓外 Gemini 导出。术语见 [GLOSSARY.md](../GLOSSARY.md)，核心决策见 [ADR-0017](adr/0017-minimal-plugin.md)、[ADR-0025](adr/0025-git-wrap-skill.md)、[ADR-0026](adr/0026-0.0.8-skills-update.md)、[ADR-0027](adr/0027-bare-xyz-versioning.md)、[ADR-0028](adr/0028-guide-skill-and-rules-update.md)、[ADR-0029](adr/0029-minimal-prompts-and-orchestrator-choice.md)、[ADR-0030](adr/0030-ui-design-skill.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0034](adr/0034-on-demand-disabled-capabilities.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md) 与 [ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md)。
+本仓库是开发副本；用户通过 Antigravity CLI 或插件面板安装 `plugins/letsgo/`。仓库脚本只服务作者的校验、发布、本机同步与仓外 Gemini 导出。术语见 [GLOSSARY.md](../GLOSSARY.md)，核心决策见 [ADR-0017](adr/0017-minimal-plugin.md)、[ADR-0025](adr/0025-git-wrap-skill.md)、[ADR-0026](adr/0026-0.0.8-skills-update.md)、[ADR-0027](adr/0027-bare-xyz-versioning.md)、[ADR-0028](adr/0028-guide-skill-and-rules-update.md)、[ADR-0029](adr/0029-minimal-prompts-and-orchestrator-choice.md)、[ADR-0030](adr/0030-ui-design-skill.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0034](adr/0034-on-demand-disabled-capabilities.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)、[ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md) 与 [ADR-0038](adr/0038-tune-ai-skill.md)。
 
 ## 布局
 
-唯一的技能目录位于 `plugins/letsgo/skills/`，只含 13 个技能；根清单位于 `plugins/letsgo/plugin.json`：
+唯一的技能目录位于 `plugins/letsgo/skills/`，只含 14 个技能；根清单位于 `plugins/letsgo/plugin.json`：
 
 ```text
 plugins/letsgo/
@@ -28,7 +28,8 @@ plugins/letsgo/
     ├── git-wrap/               显式技能：对涉及仓库执行英文提交、向源分支安全合并推送与清理评估
     ├── context-viewer/         显式技能：只读查看上下文窗口、压缩次数、缓存命中率与模型（含 scripts/context_viewer.py）
     ├── script-it/              显式技能：完成任务并沉淀健壮、参数化、可复用的脚本
-    └── help/                   显式技能：实时输出极简版插件规则、术语、技能与流程速览
+    ├── help/                   显式技能：实时输出极简版插件规则、术语、技能与流程速览
+    └── tune-ai/                显式技能：基于配置与近期会话遥测的客户端只读体检与分级授权调优（含 scripts/tune_ai.py）
 ```
 
 - 一条规则只写在 `letsgo/references/` 的一个文件里，其他文件链接它；显式技能以 `../letsgo/references/...` 引用（`advance/` 与 `routes/` 供 `hint-me` 读取，`orchestration.md` 供 `letsgo`、`hint-me` 与 `try-swarm` 共用）。`SKILL.md` 保持简短。
@@ -39,13 +40,13 @@ plugins/letsgo/
 | 技能 | `name` | 调用 |
 | --- | --- | --- |
 | `letsgo` | `letsgo` | 隐式：无 `disable-model-invocation`，设 `disable-slash-command: true` 从 `/` 菜单隐藏 |
-| `stepping-*`、`take-notes`、`cad-qto`、`hint-me`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help` | `letsgo:<目录名>` | 显式：`disable-model-invocation: true`，写作 `/letsgo:<目录名>` |
+| `stepping-*`、`take-notes`、`cad-qto`、`hint-me`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`、`tune-ai` | `letsgo:<目录名>` | 显式：`disable-model-invocation: true`，写作 `/letsgo:<目录名>` |
 
 Antigravity 不会在技能 `name` 前自动拼接插件名，因此显式技能保留 `letsgo:` 命名空间前缀以提供 `/letsgo:<名称>` 调用形式。`agy plugin validate plugins/letsgo` 正常通过；带 `--strict` 参数时会因 `name` 与目录名不一致报预期警告。
 
 ## 规则
 
-- **严禁事件钩子与自定义智能体**（[ADR-0010](adr/0010-no-hooks-skills-carry-rules.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)）：`validate.py` 拒绝 `hooks/`、`rules/`、`agents/` 目录、任何 `hooks` 配置与 `openai.yaml`。普通对话的规则只由隐式技能 `letsgo` 引入，严禁定义插件自定义智能体触发 4× 扣费，也不修改用户的全局规则文件。
+- **严禁事件钩子与自定义智能体**（[ADR-0010](adr/0010-no-hooks-skills-carry-rules.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0038](adr/0038-tune-ai-skill.md)）：`validate.py` 拒绝 `hooks/`、`rules/`、`agents/` 目录、任何 `hooks` 配置与 `openai.yaml`。普通对话的规则只由隐式技能 `letsgo` 引入，严禁定义插件自定义智能体触发 4× 扣费，也不在安装或普通对话中静默修改用户的全局规则文件（仅显式调用 `tune-ai` 且经用户逐项授权后，允许在备份后重构 `~/.gemini/GEMINI.md`）。
 - 插件包只含通用规则。主机、SSH 别名、私人域名、网络拓扑与产出路径偏好只在用户本机的 `~/.agents/letsgo/personal/`，不写进技能、示例或测试夹具。
 - 新概念先进入 [GLOSSARY.md](../GLOSSARY.md)，难以逆转的取舍用 `docs/adr/` 记录。
 

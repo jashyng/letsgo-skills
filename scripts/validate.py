@@ -35,6 +35,7 @@ EXPECTED_SKILLS = {
     "context-viewer",
     "script-it",
     "help",
+    "tune-ai",
 }
 BASE_ROUTE = "../letsgo/references/language.md"
 EXPLICIT_ROUTES = (BASE_ROUTE,)
@@ -64,6 +65,14 @@ HELP_ROUTES = (
     BASE_ROUTE,
     "../letsgo/SKILL.md",
 )
+TUNE_AI_ROUTES = (
+    BASE_ROUTE,
+    "../letsgo/references/temp-capabilities.md",
+    "../letsgo/references/change-safety.md",
+    "../letsgo/references/file-paths.md",
+    "../letsgo/references/personal-context.md",
+    "../letsgo/SKILL.md",
+)
 SKILL_ROUTE_MAP = {
     RULES_SKILL: (
         "references/language.md",
@@ -77,6 +86,7 @@ SKILL_ROUTE_MAP = {
     "stepping-finish": STEPPING_ROUTES,
     "script-it": SCRIPT_IT_ROUTES,
     "help": HELP_ROUTES,
+    "tune-ai": TUNE_AI_ROUTES,
 }
 # Paths and names that existed before the Antigravity-only consolidation and must not come back.
 LEGACY_PATTERNS = (

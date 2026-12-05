@@ -5,7 +5,7 @@
 ## Language
 
 **letsgo 插件**:
-本仓库发布的唯一插件，只含 13 个技能：隐式的 `letsgo` 与显式的 `stepping-begin`、`stepping-doit`、`stepping-finish`、`take-notes`、`cad-qto`、`hint-me`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`，均位于 `plugins/letsgo/skills/` 目录。
+本仓库发布的唯一插件，只含 14 个技能：隐式的 `letsgo` 与显式的 `stepping-begin`、`stepping-doit`、`stepping-finish`、`take-notes`、`cad-qto`、`hint-me`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`、`tune-ai`，均位于 `plugins/letsgo/skills/` 目录。
 _Avoid_: 技能包、skill 集合
 
 **Gemini 导出包**:
@@ -164,6 +164,10 @@ _Avoid_: 验证深度、验证选定
 
 **上下文查看**:
 对应显式技能 `context-viewer`（`/letsgo:context-viewer`）：以只读方式报告当前会话及可选子智能体的上下文窗口占用百分比、已压缩次数、缓存命中率与使用模型，推荐配合原生 `/btw` 旁支提问使用。
+
+**客户端调优**:
+对应显式技能 `tune-ai`（`/letsgo:tune-ai`）：基于本机配置与近期会话遥测的实时只读体检与分级授权调优，默认仅面向全局 Antigravity 客户端环境，支持通过 `--repo`/`--repos` 或自然语言按需纳入指定仓库的 AI 规则层。
+_Avoid_: 环境画像、本机快照、自动静默清理
 
 **脚本实现**:
 对应显式技能 `script-it`（`/letsgo:script-it`）：在完成当前需求的同时生成或完善健壮、参数化、可脱离 AI 独立复用的脚本交付物。

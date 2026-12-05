@@ -262,7 +262,7 @@ class PluginValidationTests(unittest.TestCase):
         self.assertRejected("git-wrap: must be explicit-only")
 
     def test_new_skills_must_be_explicit_and_link_required_routes(self) -> None:
-        for skill in ("context-viewer", "script-it", "help"):
+        for skill in ("context-viewer", "script-it", "help", "tune-ai"):
             with self.subTest(explicit=skill):
                 rel = f"{SKILLS}/{skill}/SKILL.md"
                 path = self.fixture / rel
@@ -282,6 +282,12 @@ class PluginValidationTests(unittest.TestCase):
             ("script-it", "(../letsgo/references/personal-context.md)", "../letsgo/references/personal-context.md"),
             ("help", "(../letsgo/references/language.md)", "../letsgo/references/language.md"),
             ("help", "(../letsgo/SKILL.md)", "../letsgo/SKILL.md"),
+            ("tune-ai", "(../letsgo/references/language.md)", "../letsgo/references/language.md"),
+            ("tune-ai", "(../letsgo/references/temp-capabilities.md)", "../letsgo/references/temp-capabilities.md"),
+            ("tune-ai", "(../letsgo/references/change-safety.md)", "../letsgo/references/change-safety.md"),
+            ("tune-ai", "(../letsgo/references/file-paths.md)", "../letsgo/references/file-paths.md"),
+            ("tune-ai", "(../letsgo/references/personal-context.md)", "../letsgo/references/personal-context.md"),
+            ("tune-ai", "(../letsgo/SKILL.md)", "../letsgo/SKILL.md"),
         )
         for skill, target, route in route_cases:
             with self.subTest(skill=skill, route=route):

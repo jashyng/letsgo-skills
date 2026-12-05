@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **新增显式技能 `tune-ai`（`/letsgo:tune-ai`）及内置只读体检脚本 `scripts/tune_ai.py`**（[ADR-0038](docs/adr/0038-tune-ai-skill.md)）：基于纯 Python 标准库实时只读扫描本机 Antigravity 配置、插件/MCP 真实常驻载荷、近 `--days` 天（默认 30 天，不足 20 会话自动回溯最近 50 会话）本地会话遥测、安全敞口与 4× 配额诱因及存储体积，输出 4 行健康仪表盘与 P0/P1/P2/保留项分级报告并停在授权门禁；默认仅面向全局环境，支持通过 `--repo`/`--repos`（或自然语言）按需纳入指定仓库白名单 AI 规则层；内置观测盲区保护（`hooks`/`sidecars` 与零载荷纯显式插件）、低频项优先降级为`临时能力`、`GEMINI.md` 三层按需重构（下沉 `~/.agents/rules/` 纯路径指针，避开内联 `@[label](path)` 展开）、私人资料与 `Gemini 导出包` 联动核验，以及改前备份与高危操作二次确认机制。
+
+### 变更
+
+- **同步扩展技能计数、校验门禁与授权豁免边界**：插件技能总数由 13 个增至 14 个（隐式 `letsgo` + 13 个显式技能）；更新 `plugins/letsgo/plugin.json` 描述、`help/SKILL.md`、`GLOSSARY.md`（新增`客户端调优`词条）、`docs/authoring.md`（界定全局规则修改的显式授权豁免边界）、`docs/compatibility.md`、`docs/adr/0037-hint-me-replaces-guide-me-and-handle-it.md`、`README.md`、`scripts/validate.py` 与测试套件。
+
 ## [0.0.23] - 2026-12-05
 
 ### 新增

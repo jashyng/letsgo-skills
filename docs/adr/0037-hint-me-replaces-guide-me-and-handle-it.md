@@ -1,5 +1,7 @@
 # ADR-0037：新增 hint-me 取代 guide-me 与 handle-it，并轻量化推进与交接
 
+> 状态：插件技能总数已由 [ADR-0038](0038-tune-ai-skill.md) 扩展至 14 个（新增显式技能 `tune-ai`）。
+
 修订 [ADR-0024](0024-matt-guide-skill.md)、[ADR-0032](0032-guide-me-handle-it-and-take-notes.md)、[ADR-0034](0034-on-demand-disabled-capabilities.md) 与 [ADR-0035](0035-context-viewer-script-it-help-and-workflow-refinements.md) 中关于 `guide-me`／`handle-it` 双入口推进、强制两阶段与开工停点、百分比进度、预写 `kickoff.md` 及“长程托管”命名的部分；插件技能总数由 14 个精简为 13 个（隐式技能 `letsgo` + 12 个显式技能），计划发布为 `0.0.23`。
 
 ## 背景与问题
