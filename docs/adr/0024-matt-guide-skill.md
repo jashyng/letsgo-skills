@@ -1,6 +1,6 @@
 # 新增显式技能 matt-guide
 
-> 状态：已废除，被 [ADR-0026](0026-0.0.8-skills-update.md) 取代。
+> 状态：已废除，被 [ADR-0026](0026-0.0.8-skills-update.md) 取代；其“首次回复给出路线图”能力后经 [ADR-0037](0037-hint-me-replaces-guide-me-and-handle-it.md) 以“后续路线”形态恢复至 `hint-me`。
 
 修订 [ADR-0017](0017-minimal-plugin.md)、[ADR-0020](0020-matt-flow-skill.md) 与 [ADR-0022](0022-swarm-up-skill.md) 中关于插件技能数量与 matt 路由入口的部分；与 [ADR-0025](0025-git-wrap-skill.md) 一并使插件技能由 7 个增至 9 个，发布为 0.0.7。
 

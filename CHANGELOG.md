@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **新增显式技能 `hint-me`（`/letsgo:hint-me`），采用“提示式”推进方式**（[ADR-0037](docs/adr/0037-hint-me-replaces-guide-me-and-handle-it.md)）：
+  - 每次停点给出 2～3 个独立代码块**回复提示**（标 `⭐推荐` 与 `🎓引导`／`🤖托管`／`⌨️需你发送`，纯决策直接列决策项，多问题合并为一条组合提示，不用 `ask_question`），选中 `🤖托管` 即授予本次需求内可撤销的**代跑授权**，改选任一 `🎓引导` 即撤销、重调 `/letsgo:hint-me` 时清零；
+  - `原生命令`（`/goal`、`/swarm`、`/compact`）标 `⌨️需你发送`，与其非原生替代做法（内置 `invoke_subagent` 并行、同会话连续直推、同会话直接继续）同台择优加 `⭐`；
+  - 3 步及以上或含停点需求首次回复（及开工停点或方案实质变化时）输出精简**后续路线**，停点首行标 `🧭 <任务摘要>（路线 k/N）：<当前焦点>`（完成标 `✅`）；1～2 步明确小改省略路线直接完成；
+  - 全部完成且无待推进事项时输出**提示词回顾**（2～3 行交付摘要 + 关键提示词回顾表 + 脱离 `hint-me` 的一次性参考提示词 + 1～3 条写法要点）；回复提示、后续路线、新会话提示词（含代码块外）与回顾中一律剔除 `hint-me` 与 `stepping-*`。
+
+### 变更
+
+- **轻量化 `advance/` 规范、续接三选一与按选生成指针式 `kickoff.md`**（[ADR-0037](docs/adr/0037-hint-me-replaces-guide-me-and-handle-it.md)）：`advance/kickoff.md` 更名为《开工与续接规范》并按分支按需读取；开工停点仅在需选实施形态或改动多步且有风险时触发，开工方案压缩至 ≤5 行；跨阶段新增**续接方式**三选一（同会话直接推进／同会话先 `/compact` 再推进［压缩前先落盘关键决策，分两条先后发送］／新开会话），给出提示时不预写 `kickoff.md`，仅在用户选定新开会话且无现成 spec／Issue／ADR 指针时在当前旧会话生成 ≤30 行的指针式开工单（引导选项可示范 `/handoff`）；同步更新 `advance/core.md`、`orchestration.md`（“长程托管”更名为**长程自主**）、`routes/engineering.md`、`temp-capabilities.md`、`letsgo/SKILL.md`、`help/SKILL.md`、`plugin.json` 描述、`GLOSSARY.md`、`README.md`、`docs/authoring.md`、`docs/compatibility.md`、`scripts/validate.py` 与 `scripts/tests/test_plugin_validation.py`。
+
+### 移除
+
+- **移除旧推进技能 `guide-me` 与 `handle-it`**（[ADR-0037](docs/adr/0037-hint-me-replaces-guide-me-and-handle-it.md)）：插件技能总数由 14 个精简为 13 个（显式 12 个）；原有能力范围、`--skills`、纠偏、示范点点拨、精简查证、工程约束预锁透传、交付报告与独立手写参考提示词均已无损迁移至 `hint-me`；`scripts/validate.py` 新增 `guide-me`、`handle-it`、`长程托管`、`引导式`、`托管式` 拦截正则防止回流。迁移映射：原 `/letsgo:guide-me`、`/letsgo:handle-it` → `/letsgo:hint-me`。
+
 ## [0.0.22] - 2026-12-05
 
 ### 新增

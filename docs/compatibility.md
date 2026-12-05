@@ -12,20 +12,20 @@
 
 ### 技能布局与配额红线
 
-插件仅包含唯一 `plugins/letsgo/skills/` 目录，共 14 个技能（[ADR-0018](adr/0018-single-skills-directory.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)）：
+插件仅包含唯一 `plugins/letsgo/skills/` 目录，共 13 个技能（[ADR-0018](adr/0018-single-skills-directory.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)、[ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md)）：
 
 - 隐式基础规则技能：`letsgo`（`name: "letsgo"`，`disable-slash-command: true`，在 `/` 菜单隐藏但保持隐式自动选用）。
-- 显式技能（共 13 个，均配置 `disable-model-invocation: true`，`name` 为 `letsgo:<目录名>`）：`stepping-begin`、`stepping-doit`、`stepping-finish`、`take-notes`、`cad-qto`、`guide-me`、`handle-it`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`。
+- 显式技能（共 12 个，均配置 `disable-model-invocation: true`，`name` 为 `letsgo:<目录名>`）：`stepping-begin`、`stepping-doit`、`stepping-finish`、`take-notes`、`cad-qto`、`hint-me`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`。
 - **防 4× 扣费与无钩子边界**（[ADR-0010](adr/0010-no-hooks-skills-carry-rules.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)）：`letsgo` 插件不使用任何生命周期事件钩子（`hooks/`、`rules/`、`hooks` 字段），也不包含任何 `agents/` 自定义智能体或 `openai.yaml`（防止触发自定义智能体 4× 扣费），均由 `scripts/validate.py` 机械拦截。
 
 ### 依赖前置与运行边界
 
-- **`guide-me` 与 `handle-it` 能力评估、参数与互斥边界**：
-  - 两者共用能力范围优先级（本次消息 `--skills` 参数或自然语言指定 > 上下文明确“用 X 来做” > 默认全部能力）、范围外更优能力直接采用（加注`（范围外）`）及不适配纠偏规则，基于会话已载入清单及候选的 `SKILL.md` / MCP Schema 现场评估，不建持久化能力索引文件；过程说明行固定标注 7 类触发标签（`可隐式`、`仅显式`、`场景命中`、`内部路由`、`MCP 直调`、`内置工具`、`原生命令`；托管式代跑标为 `仅显式·代跑`）。
-  - **互斥与 `swarm` 消歧**：引导式与托管式互为排斥（筛选互不纳入、同消息同调二选一、`guide-me` 收尾不再附带 `handle-it` 提示词）；在两者语境中 `swarm` 或 `/swarm` 一律指代 Antigravity 原生 `/swarm`，能力初筛默认排除 `letsgo:try-swarm`。
-  - **按需评估工程质量与前置锁死**：在分析阶段现场评估是否选用 `tdd`、`code-review` 或 `implement`（不适用于简单微改或非编码任务时不强加）；一旦选用，须在开工停点前确认并锁定测试接缝与审查基点／Spec 来源（单任务优选 `/implement`，多工单 `/swarm` 优先逐单 `tdd` + 收口双轴 `code-review` 清零），无论是否附带额外提示词均透传至 `/swarm` 派单与托管自动推进。
+- **`hint-me` 能力评估、回复提示与续接边界**（[ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md)）：
+  - **能力范围与 `swarm` 消歧**：能力范围优先级为本次消息 `--skills` 参数或自然语言指定 > 上下文明确“用 X 来做” > 默认全部能力；范围外更优能力直接采用（加注`（范围外）`）；不适配纠偏按影响方向当场停下或记入方案；基于会话实时上下文与候选 `SKILL.md` / MCP Schema 现场评估，不建持久化能力索引文件；说明行固定标注 7 类触发标签（`可隐式`、`仅显式`、`场景命中`、`内部路由`、`MCP 直调`、`内置工具`、`原生命令`；持有代跑授权代跑时标为 `仅显式·代跑`）。`swarm` / `/swarm` 一律指代 Antigravity 原生 `/swarm`，能力初筛默认排除 `letsgo:try-swarm`。
+  - **剔除清单、后续路线与可撤销代跑授权**：回复提示、后续路线、新会话提示词（含代码块外）与提示词回顾中一律剔除 `hint-me` 与 `stepping-*`。3 步及以上或含停点需求首次回复（及开工停点或方案实质变化时）给 1 次精简**后续路线**，停点首行标 `🧭 <任务摘要>（路线 k/N）：<当前焦点>`（完成标 `✅`）；1～2 步明确小改省略路线直接完成。每次停点给出 2～3 个独立代码块**回复提示**（不用 `ask_question`），标 `⭐推荐` 与 `🎓引导`／`🤖托管`／`⌨️需你发送`；原生命令（`/goal`、`/swarm`、`/compact`）与其非原生替代做法同台择优加 `⭐`；选中 `🤖托管` 即授予本次需求内的**代跑授权**，改选任一 `🎓引导` 即撤销，重新调用 `/letsgo:hint-me` 时清零。
+  - **按需评估工程质量与前置锁死**：在分析阶段现场评估是否选用 `tdd`、`code-review` 或 `implement`（不适用于简单微改或非编码任务时不强加）；一旦选用，须在开工前确认并锁定测试接缝与审查基点／Spec 来源（单任务优选 `/implement`，多工单 `/swarm` 优先逐单 `tdd` + 收口双轴 `code-review` 清零），透传至 `/swarm` 派单与持有代跑授权连续推进。
   - 缺失必要支持或域内参考能力族（`mattpocock-skills`、`ui-ux-pro-max` 等）未生效时，按 `letsgo/references/temp-capabilities.md` 优先排查本机已安装但处于禁用状态的插件与 MCP（纯技能／静态规则直接按路径直读免改全局开关；确需运行时 MCP 且通过安全检查的按需自动启停，不列入人工开工清单）或是否因上下文预算被挤出；确未安装时再检索官方市场（`search_marketplace`，必要时 `search_web`）并只报告不安装，仅将缺安装、缺登录凭证、含钩子确认或未热重载需手动刷新事项列入开工清单。
-  - **两阶段与开工停点**：分析阶段结束必须在开工停点停下（无例外），提供 2～3 个开工选项（单会话直推、任务图编排 `/implement-spec`、协同编排 `/swarm`、分段实施、长程托管 `/goal`）；仅当需求适合且推荐时按需实读 `prove-it` 与 `git-wrap` 的 `SKILL.md` 纳入预选预授权方案，实施阶段第 1 步先经开工门禁集中清空经核查确实缺失的人工事项。Antigravity 可识别单条消息任意位置的多个斜杠命令，且 `/goal` 不会阻止交互式技能提问，因此长程选项须将已确认选择前置写入开工提示词。
+  - **条件开工停点、续接三选一与按选生成开工单**：1～2 步明确小改直推；需选实施形态或改动多步且有风险时设开工停点，给出 ≤5 行开工方案与 2～3 个开工选项（单会话直推、任务图编排 `/implement-spec`、协同编排 `/swarm`、分段实施、长程自主 `/goal`），按需实读 `prove-it` 与 `git-wrap` 纳入预选预授权。跨阶段评估**续接方式**三选一：同会话直接推进、同会话先 `/compact` 再推进（压缩前先落盘关键决策，分两条先后发送）或新开会话；给出提示时不预写 `kickoff.md`，仅在用户选定新开会话且无现成 spec／Issue／ADR 指针时在当前旧会话生成 ≤30 行的指针式 `kickoff.md`。Antigravity 可识别单条消息任意位置的多个斜杠命令，且 `/goal` 不会阻止交互式技能提问，长程自主选项须将已确认选择前置写入开工提示词；全部完成且无待推进事项时输出**提示词回顾**。
 - **领域路线与参考能力族解耦**：`references/routes/engineering.md`（工程交付）与 `references/routes/interface.md`（界面设计，含 Web `--tokens css` 与移动／原生桌面 `--tokens dtcg` 双轨及产物隔离）按需求领域读取；即使宿主机未安装 `mattpocock-skills` 或 `ui-ux-pro-max`，两份路线中的通用阶段与质量要求仍独立生效。
 - **多智能体配额分层、编排器互斥与协作约定**：隐式基础规则 `letsgo`（使用原生 `/swarm` 或多智能体编排时按需读取）、`try-swarm` 与 `orchestration.md` 统一承载五种实施形态择优、防 4× 扣费（严禁第三方插件自定义子智能体）、编排器互斥择优选一，以及原生 `/swarm` 协作约定（写边界隔离、防 `[stall]` 误报的 `[progress]` 状态备忘、禁止 worker 内套娃调用其他编排器、看板 `#seq` 交接及 ≥3 个大型多端仓配 2 位独立 verifier）。
 - **本机私人资料隔离**：宿主主机、SSH、域名与默认产出目录等私人事实仅保存于当前用户本机 `~/.agents/letsgo/personal/`（入口为 `index.md`），`take-notes` 等交付笔记存放在指定目录、`outputs.md` 记录的目录或兜底目录 `~/.agents/letsgo/generated/product/notes/`；安装或升级插件本身不会创建用户目录，也不会改写用户的全局 `GEMINI.md` 或客户端配置文件。
@@ -34,14 +34,14 @@
 - **`stepping-begin` 模式参数边界**：默认不传参数（或传 `--simple`）时仅将涉及状态变动的动作拆入步进列表，前置只读盘点与调查由智能体在展示第 1 步前内部完成（纯只读任务保留单步 `只读` 或 `报告` 兜底）；传 `--full`（兼容 `--total`、`--fully`）时才纳入只读步骤。
 - **`context-viewer` 与 `/btw` 边界**：内置 `scripts/context_viewer.py` 仅依赖 Python 标准库（`sqlite3` `mode=ro` 只读查询 `$ANTIGRAVITY_APP_DATA_DIR/conversations/<id>.db` 与 `transcript.jsonl`），不依赖任何外部插件。`/btw` 为 Antigravity 宿主原生斜杠命令，须由用户在输入框发送 `/btw /letsgo:context-viewer` 在旁支标签页无污染查看，亦支持直接 `/letsgo:context-viewer` 调用；若受限终端沙箱或 CLI `/btw` 模式拦截工作区外 `~/.gemini/antigravity/` 读取，须放行只读权限或改在主对话查看。
 - **`script-it` 与 `help` 运行边界**：`script-it` 优先按“参数 `--out`／自然语言 > 私人资料 `outputs.md` > 现场推荐（仓内 `scripts/`／个人 `~/.agents/letsgo/generated/scripts/`／服务目录）”落盘，参考或增强 `--use` 已有脚本时遵守 `change-safety.md` 备份边界；`help` 实时读取当前插件 `plugin.json` 与 `skills/*/SKILL.md` 输出速览，不硬编码过期版本。
-- **仓外 `Gemini 导出包` 边界**（[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)）：`scripts/export_gemini.py` 仅将 `letsgo` 通用基础规则子集与经凭据扫描的本机私人资料单向导出至仓外 `~/.agents/letsgo/generated/gemini/`（目录 `0700`、文件 `0600`），包含 `GEMINI-INSTRUCTIONS.md`（4 句全局自定义指令）与单技能 `letsgo.zip`（根 `SKILL.md` + `references/personal/*`，默认注入脱敏后的主机别名与域名，支持 `--no-entity-hints` 关闭；本机无私人资料时降级为通用包）；不导出 13 个显式子技能，且在 Gemini 云端收到私人资料更新请求时仅说明限制并引导回 Antigravity 或输出本机更新与重导出命令集。
+- **仓外 `Gemini 导出包` 边界**（[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)）：`scripts/export_gemini.py` 仅将 `letsgo` 通用基础规则子集与经凭据扫描的本机私人资料单向导出至仓外 `~/.agents/letsgo/generated/gemini/`（目录 `0700`、文件 `0600`），包含 `GEMINI-INSTRUCTIONS.md`（4 句全局自定义指令）与单技能 `letsgo.zip`（根 `SKILL.md` + `references/personal/*`，默认注入脱敏后的主机别名与域名，支持 `--no-entity-hints` 关闭；本机无私人资料时降级为通用包）；不导出 12 个显式子技能，且在 Gemini 云端收到私人资料更新请求时仅说明限制并引导回 Antigravity 或输出本机更新与重导出命令集。
 
 ## 演进阶段与版本兼容契约
 
 依据 [ADR-0027](adr/0027-bare-xyz-versioning.md) 与 [ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)，本仓库版本号与分发契约遵循以下约定：
 
 - **裸 `x.y.z` 统一格式**：`plugins/letsgo/plugin.json` 的 `version` 以及 Git 发布标签一律使用不带 `v` 前缀的裸 `x.y.z`。
-- **`0.0.x` 制作期契约**：插件处于 `0.0.x` 制作期，从 `0.0.1` 起步并仅递增 `z`；在此阶段允许围绕十个核心技能与规则路由持续打磨。智能体仅被授权递增 `z`，任何 `x` 或 `y` 变更必须经维护者明确同意并在发布时显式传入 `scripts/release.sh --allow-xy-bump x.y.z`。
+- **`0.0.x` 制作期契约**：插件处于 `0.0.x` 制作期，从 `0.0.1` 起步并仅递增 `z`；在此阶段允许围绕核心技能与规则路由持续打磨。智能体仅被授权递增 `z`，任何 `x` 或 `y` 变更必须经维护者明确同意并在发布时显式传入 `scripts/release.sh --allow-xy-bump x.y.z`。
 - **`1.0.0` 公开推荐分界与 `x/y/z` 语义**：仅当插件正式对外推荐或上架外部技能平台时，才将版本定为 `1.0.0`。进入 `1.0.0` 后：
   - `x`：重大架构调整、组织形态或品牌代际变更；
   - `y`：开发期周期批次演进；
@@ -89,6 +89,7 @@ agy plugin list | grep -F 'letsgo'
 
 | 迁移节点 | 变更与重映射说明 | 参考决策 |
 | --- | --- | --- |
+| `0.0.23`（2026-12-05） | 新增显式技能 `hint-me`（`/letsgo:hint-me`）并移除 `guide-me` 与 `handle-it`（技能总数由 14 个精简为 13 个，显式 12 个）；建立逐停点回复提示（`🎓引导`／`🤖托管`／`⌨️需你发送` 与 `⭐推荐`）、可撤销代跑授权、首次／变更加载后续路线与 `（路线 k/N）` 标记、条件开工停点（≤5 行开工方案）、收尾提示词回顾、续接三选一（含先 `/compact` 两步发送）与按选按需生成 ≤30 行指针式 `kickoff.md`，“长程托管”统一更名为“长程自主”；原 `/letsgo:guide-me`、`/letsgo:handle-it` → `/letsgo:hint-me`。若本机原地升级后仍有旧目录残留，先 `agy plugin uninstall letsgo` 再重新安装同步 | [ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md) |
 | `0.0.22`（2026-12-05） | 将 `letsgo` 隐式技能由遗留 `user-invocable: false` 切换为 Antigravity 原生 `disable-slash-command: true`（仅从 `/` 菜单隐藏，保留完整隐式发现）；`validate.py` 拦截 `user-invocable` 回流；仓库新增仓外单向 `scripts/export_gemini.py` 生成个人 Gemini 导入包（`GEMINI-INSTRUCTIONS.md` + `letsgo.zip`），并接入 `scripts/sync-local-clients.sh` 自动刷新 | [ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md) |
 | `0.0.21`（2026-12-04） | 新增三个显式技能：`context-viewer`（`/letsgo:context-viewer`，含只读 `scripts/context_viewer.py`，推荐配合 `/btw` 使用）、`script-it`（`/letsgo:script-it`）与 `help`（`/letsgo:help`）；`guide-me` 与 `handle-it` 确立双向互斥、`--skills` 参数、`swarm` 指代原生 `/swarm` 消歧以及按需评估并预锁 `tdd`/`code-review`/`implement` 接缝与基点；`stepping-begin` 默认仅拆变动步骤、支持 `--full`/`--simple` 参数；技能总数由 11 个增至 14 个（显式 13 个） | [ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md) |
 | `0.0.17`（2026-12-01） | 新增显式技能 `cad-qto`（`/letsgo:cad-qto`，含 `scripts/cad_qto.py`），支持 `ODAFileConverter` / `dwg2dxf` 转档与 `ezdxf` 矢量算量（图层长度、面积、块计数、标注提取与 PDF 双轨核验）；技能数由 10 个增至 11 个（显式 10 个） | [ADR-0033](adr/0033-cad-qto-skill.md) |

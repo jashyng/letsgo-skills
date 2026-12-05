@@ -1,6 +1,6 @@
 # 整合推进技能为 guide-me 与 handle-it，并将 write-an-article 更名为 take-notes
 
-> 状态：本地禁用能力排查与开工清单边界已由 [ADR-0034](0034-on-demand-disabled-capabilities.md) 修订；`guide-me` 与 `handle-it` 双向互斥、`--skills` 参数、`swarm` 消歧与工程接缝／基点预锁已由 [ADR-0035](0035-context-viewer-script-it-help-and-workflow-refinements.md) 修订。
+> 状态：本地禁用能力排查与开工清单边界已由 [ADR-0034](0034-on-demand-disabled-capabilities.md) 修订；`guide-me` 与 `handle-it` 双向互斥、`--skills` 参数、`swarm` 消歧与工程接缝／基点预锁已由 [ADR-0035](0035-context-viewer-script-it-help-and-workflow-refinements.md) 修订；`guide-me` 与 `handle-it` 已由 [ADR-0037](0037-hint-me-replaces-guide-me-and-handle-it.md) 移除并取代为 `hint-me`，推进机制、条件开工停点、长程自主命名与按选生成 `kickoff.md` 同步修订。
 
 修订 [ADR-0017](0017-minimal-plugin.md)、[ADR-0019](0019-write-an-article-skill.md)、[ADR-0020](0020-matt-flow-skill.md)、[ADR-0028](0028-guide-skill-and-rules-update.md)、[ADR-0029](0029-minimal-prompts-and-orchestrator-choice.md)、[ADR-0030](0030-ui-design-skill.md) 与 [ADR-0031](0031-antigravity-only-and-quota-discipline.md) 中关于技能列表、数量、流程边界、多工单编排与触发标签的部分；插件技能总数由 11 个精简为 10 个（隐式技能 `letsgo` + 9 个显式技能），计划发布为 `0.0.16`。
 

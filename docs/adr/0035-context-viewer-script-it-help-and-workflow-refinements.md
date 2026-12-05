@@ -1,5 +1,7 @@
 # ADR-0035：新增 context-viewer、script-it、help 技能并优化推进与步进机制
 
+> 状态：文中 `guide-me` 与 `handle-it` 及双入口互斥规则已由 [ADR-0037](0037-hint-me-replaces-guide-me-and-handle-it.md) 替换为单入口 `hint-me`（`--skills` 参数、`swarm` 消歧与工程接缝／基点预锁持续保留）。
+
 修订 [ADR-0032](0032-guide-me-handle-it-and-take-notes.md) 中关于 `guide-me` 与 `handle-it` 跨技能引导、参数指定、`swarm` 消歧与工程质量闭环约束，以及 `stepping-begin` 步骤粒度过滤规则；新增 `context-viewer`、`script-it` 与 `help` 三个显式技能，插件技能总数由 11 个增至 14 个（隐式技能 `letsgo` + 13 个显式技能）。
 
 ## 背景与问题

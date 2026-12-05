@@ -1,5 +1,7 @@
 # ADR-0034：新增临时能力按需直读与启停基础规则
 
+> 状态：文中涉及 `guide-me`／`handle-it` 的推进技能阶段引用已由 [ADR-0037](0037-hint-me-replaces-guide-me-and-handle-it.md) 修订为 `hint-me`。
+
 修订 [ADR-0032](0032-guide-me-handle-it-and-take-notes.md) 中关于本机已安装但禁用能力的排查方式与开工清单边界。
 
 ## 背景与问题
