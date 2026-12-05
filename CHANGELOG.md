@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **新增仓外单向 `Gemini 导出包` 构建脚本 `scripts/export_gemini.py` 及测试套件 `scripts/tests/test_export_gemini.py`**（[ADR-0036](docs/adr/0036-slash-hidden-letsgo-and-gemini-export.md)）：面向个人 Gemini 客户端以最精简方式提供 `letsgo` 基础规则与本机私人资料支持，默认输出至仓外 `~/.agents/letsgo/generated/gemini/`（目录 `0700`、文件 `0600`），包含 4 句浓缩常驻指令 `GEMINI-INSTRUCTIONS.md` 与单包自包含隐式技能 `letsgo.zip`（含目录速查、科学上网／住宅 IP 口径、6 要素故障报告骨架、云端资料更新引导及内置私人资料副本）；内置凭据扫描硬阻断（零敏感原文回显）、非敏感主机别名／域名脱敏提取（支持 `--no-entity-hints` 关闭）、无私人资料优雅降级与 `.zip` 结构校验。
+- **同步脚本联动刷新导出包**：更新 `scripts/sync-local-clients.sh` 与 `scripts/tests/test_sync_local_clients.py`，在正常同步完本机 Antigravity 后自动重刷 `~/.agents/letsgo/generated/gemini/` 下的 `Gemini 导出包`（`--check-only` 不触发）。
+
+### 变更
+
+- **隐藏 Antigravity `/` 菜单中的 `letsgo` 根条目，仅展示 13 个具体子技能**（[ADR-0036](docs/adr/0036-slash-hidden-letsgo-and-gemini-export.md)）：将 `plugins/letsgo/skills/letsgo/SKILL.md` 的旧字段 `user-invocable: false` 与 `metadata.short-description` 切换为 Antigravity 原生 `disable-slash-command: true`，保持模型 `<skills>` 注入与隐式命中率不变；同步更新 `advance/core.md`、`help/SKILL.md`、`references/personal.md`（补充更新资料后重导出提醒）、`scripts/validate.py`、`scripts/tests/test_plugin_validation.py`、`GLOSSARY.md`、`README.md`、`docs/authoring.md` 与 `docs/compatibility.md`。
+
 ## [0.0.21] - 2026-12-04
 
 ### 新增

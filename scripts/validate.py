@@ -420,9 +420,20 @@ def check_skills(errors: list[str], root: Path = ROOT) -> None:
             errors.append(f"{skill}: name must be {expected_name(skill)!r}, found {fm.get('name')!r}")
         if not fm.get("description"):
             errors.append(f"{skill}: missing description")
+        if "user-invocable" in fm:
+            errors.append(
+                f"{skill}: retired Claude Code field user-invocable is not supported; use disable-slash-command: true"
+            )
         if skill == RULES_SKILL:
-            if "disable-model-invocation" in fm or fm.get("user-invocable") is not False:
-                errors.append(f"{skill}: must be implicit and hidden (no disable-model-invocation, user-invocable: false)")
+            if (
+                fm.get("disable-slash-command") is not True
+                or "disable-model-invocation" in fm
+                or "metadata" in fm
+            ):
+                errors.append(
+                    f"{skill}: must be implicit and hidden "
+                    "(disable-slash-command: true, no disable-model-invocation or metadata)"
+                )
         elif fm.get("disable-model-invocation") is not True:
             errors.append(f"{skill}: must be explicit-only (disable-model-invocation: true)")
         links = set(LINK.findall(skill_md.read_text(encoding="utf-8")))

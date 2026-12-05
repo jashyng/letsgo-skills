@@ -47,9 +47,9 @@
 
 | 标签 | 含义 |
 | --- | --- |
-| `可隐式` | 普通技能（未设 `disable-model-invocation: true` 且未设 `user-invocable: false`），自然语言即可命中，也可显式点名 |
+| `可隐式` | 普通技能（未设 `disable-model-invocation: true` 且未设 `disable-slash-command: true`），自然语言即可命中，也可显式点名 |
 | `仅显式` | 设了 `disable-model-invocation: true`，须由用户以 `/<skill>` 显式调用；托管式在会话内代为执行时标为 `仅显式·代跑` |
-| `场景命中` | 设了 `user-invocable: false`，菜单隐藏，仅在场景相符时由宿主自动选用 |
+| `场景命中` | 设了 `disable-slash-command: true`，斜杠菜单隐藏，仅在场景相符时由宿主自动选用 |
 | `内部路由` | 由上游技能在会话内直接串联拉起下游技能，无需用户单独调用 |
 | `MCP 直调` | 已挂载的 MCP 工具调用 |
 | `内置工具` | 宿主原生工具或原生机制（如读写文件、终端、`invoke_subagent`） |

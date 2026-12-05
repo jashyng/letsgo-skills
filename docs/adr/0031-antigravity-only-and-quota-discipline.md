@@ -1,6 +1,6 @@
 # 收敛为仅支持 Antigravity 单端并收紧配额与多智能体护栏
 
-> 状态：技能列表与数量已由 [ADR-0032](0032-guide-me-handle-it-and-take-notes.md) 修订（由 11 个精简为 10 个）。
+> 状态：技能列表与数量已由 [ADR-0032](0032-guide-me-handle-it-and-take-notes.md) 修订（由 11 个精简为 10 个）；`letsgo` 斜杠隐藏方式与仓库侧仓外 `Gemini 导出包` 由 [ADR-0036](0036-slash-hidden-letsgo-and-gemini-export.md) 补充决策。
 
 修订 [ADR-0001](0001-publish-as-plugin.md)、[ADR-0016](0016-support-antigravity.md)、[ADR-0018](0018-single-skills-directory.md)、[ADR-0027](0027-bare-xyz-versioning.md)、[ADR-0029](0029-minimal-prompts-and-orchestrator-choice.md) 与 [ADR-0030](0030-ui-design-skill.md) 中关于 Codex、Claude Code 多端清单、市场分发及多智能体阈值策略的部分。
 

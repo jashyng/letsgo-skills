@@ -1,9 +1,7 @@
 ---
 name: letsgo
 description: "letsgo 基础规则与私人资料。用于：任务涉及特定领域工具链或已安装但禁用的插件／MCP（临时能力按需直读与启停）；使用原生 /swarm 或多智能体编排；打开网页、操作浏览器或做浏览器验收；输出 Shell 命令集或 SQL；在本机或远程主机生成、下载、备份文件或部署服务文件；覆盖或删除已有产物；操作用户自己的主机、SSH、域名或家庭／公司网络；涉及科学上网或 webshare／住宅 IP；故障修复后报告；用户要求创建或更新自己的 letsgo 私人资料（主机、SSH、域名、网络、默认产出位置）。"
-user-invocable: false
-metadata:
-  short-description: "letsgo 基础规则、共用规则与私人资料"
+disable-slash-command: true
 ---
 
 # letsgo

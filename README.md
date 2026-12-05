@@ -9,6 +9,7 @@
 | 安装或更新插件 | `agy plugin install <插件目录>`（指向本仓库下的 `plugins/letsgo`） |
 | 作者发布后同步本机 | `sh scripts/sync-local-clients.sh` |
 | 核验已安装版本 | `agy plugin list \| grep -F 'letsgo'` |
+| 导出个人 Gemini 导入包 | `python3 scripts/export_gemini.py`（输出至仓外 `~/.agents/letsgo/generated/gemini/`） |
 
 安装或更新后开启新会话生效。
 
@@ -31,7 +32,20 @@
 | `script-it` | `/letsgo:script-it` | 完成需求的同时生成或完善健壮、参数化、带中文运行日志的可复用脚本（路径按参数/自然语言 > 私人资料 `outputs.md` > 现场推荐决定，支持 `--use` 复用已有脚本） |
 | `help` | `/letsgo:help` | 实时核对插件现状，输出极简清晰的插件速览（基础规则、专有名称、全技能表与核心单行执行流程） |
 
-`letsgo` 是唯一的隐式技能（`user-invocable: false`），手动提到它时只会加载规则；其余 13 个技能均为显式斜杠命令。私人资料只保存在用户本机，安装本身不创建任何用户目录。
+`letsgo` 是唯一的隐式技能（`disable-slash-command: true`），从 `/` 斜杠菜单隐藏但会在场景命中时由宿主自动选用；其余 13 个技能均为显式斜杠命令。私人资料只保存在用户本机，安装本身不创建任何用户目录。
+
+## Gemini 导出包（仓外单向导出）
+
+`plugins/letsgo/` 仍严格保持纯 Antigravity 插件形态，不引入双端载荷。如需在个人 Gemini 客户端（网页版／Mac 客户端）使用基础规则与本机私人资料，可在本机运行：
+
+```sh
+python3 scripts/export_gemini.py
+```
+
+脚本会在仓库之外的 `~/.agents/letsgo/generated/gemini/` 生成两份文件（每次执行 `sh scripts/sync-local-clients.sh` 同步本机时也会自动刷新）：
+
+- `GEMINI-INSTRUCTIONS.md`：4 句浓缩常驻规则，粘贴至 Gemini「个人背景信息／自定义指令」；
+- `letsgo.zip`：自包含单技能归档（内置条件路由与经凭据扫描过滤后的本机私人资料，并自动提取非敏感主机别名／域名写入本地描述以提升隐式命中率；可传 `--no-entity-hints` 关闭），上传至 Gemini「自定义 → 技能」即可。更新 `~/.agents/letsgo/personal/` 后重跑脚本并覆盖上传 `letsgo.zip`。
 
 ## 开发与发布
 

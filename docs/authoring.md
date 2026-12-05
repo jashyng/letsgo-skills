@@ -1,6 +1,6 @@
 # 编写 letsgo 插件
 
-本仓库是开发副本；用户通过 Antigravity CLI 或插件面板安装 `plugins/letsgo/`。仓库脚本只服务作者的校验、发布和本机同步。术语见 [GLOSSARY.md](../GLOSSARY.md)，核心决策见 [ADR-0017](adr/0017-minimal-plugin.md)、[ADR-0025](adr/0025-git-wrap-skill.md)、[ADR-0026](adr/0026-0.0.8-skills-update.md)、[ADR-0027](adr/0027-bare-xyz-versioning.md)、[ADR-0028](adr/0028-guide-skill-and-rules-update.md)、[ADR-0029](adr/0029-minimal-prompts-and-orchestrator-choice.md)、[ADR-0030](adr/0030-ui-design-skill.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md) 与 [ADR-0034](adr/0034-on-demand-disabled-capabilities.md)。
+本仓库是开发副本；用户通过 Antigravity CLI 或插件面板安装 `plugins/letsgo/`。仓库脚本只服务作者的校验、发布、本机同步与仓外 Gemini 导出。术语见 [GLOSSARY.md](../GLOSSARY.md)，核心决策见 [ADR-0017](adr/0017-minimal-plugin.md)、[ADR-0025](adr/0025-git-wrap-skill.md)、[ADR-0026](adr/0026-0.0.8-skills-update.md)、[ADR-0027](adr/0027-bare-xyz-versioning.md)、[ADR-0028](adr/0028-guide-skill-and-rules-update.md)、[ADR-0029](adr/0029-minimal-prompts-and-orchestrator-choice.md)、[ADR-0030](adr/0030-ui-design-skill.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0034](adr/0034-on-demand-disabled-capabilities.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md) 与 [ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)。
 
 ## 布局
 
@@ -39,7 +39,7 @@ plugins/letsgo/
 
 | 技能 | `name` | 调用 |
 | --- | --- | --- |
-| `letsgo` | `letsgo` | 隐式：无 `disable-model-invocation`，`user-invocable: false` |
+| `letsgo` | `letsgo` | 隐式：无 `disable-model-invocation`，设 `disable-slash-command: true` 从 `/` 菜单隐藏 |
 | `stepping-*`、`take-notes`、`cad-qto`、`guide-me`、`handle-it`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help` | `letsgo:<目录名>` | 显式：`disable-model-invocation: true`，写作 `/letsgo:<目录名>` |
 
 Antigravity 不会在技能 `name` 前自动拼接插件名，因此显式技能保留 `letsgo:` 命名空间前缀以提供 `/letsgo:<名称>` 调用形式。`agy plugin validate plugins/letsgo` 正常通过；带 `--strict` 参数时会因 `name` 与目录名不一致报预期警告。
@@ -74,4 +74,4 @@ Antigravity 不会在技能 `name` 前自动拼接插件名，因此显式技能
   - 智能体仅被授权递增 `z`；修改 `x` 或 `y` 必须经维护者明确同意并显式传 `--allow-xy-bump`（未传时 `scripts/release.sh` 默认阻断）。
   - 版本与发版治理规则只保存在仓库根级与 `docs/` 文档，严禁写入 `plugins/letsgo/` 运行时载荷。
 - 发布：修改了 `plugins/letsgo/` 并完成验收后，先提交工作区改动，再运行 `scripts/release.sh x.y.z`（维护者同意修改 `x`/`y` 时传 `scripts/release.sh --allow-xy-bump x.y.z`）同步版本号、校验、提交、打标签并推送；仅修改仓库开发文档或脚本、未改动 `plugins/letsgo/` 时无需发版与更新本机客户端。
-- **同步更新本机 Antigravity**：每次运行 `scripts/release.sh x.y.z` 发布成功后，立即在仓库根目录运行 `scripts/sync-local-clients.sh` 为本机 Antigravity 同步并核验版本号一致（仅核验不更新可加 `--check-only`）。若遇到版本重置或旧清单残留需干净重装，可先卸载旧副本再安装（见 [兼容性与升级指南](compatibility.md)）。更新后提示开启新会话生效。
+- **同步更新本机 Antigravity 与仓外 Gemini 导出包**：每次运行 `scripts/release.sh x.y.z` 发布成功后，立即在仓库根目录运行 `scripts/sync-local-clients.sh` 为本机 Antigravity 同步并核验版本号一致（仅核验不更新可加 `--check-only`）；正常同步完成后脚本会自动运行 `scripts/export_gemini.py` 刷新仓外 `~/.agents/letsgo/generated/gemini/` 产物（亦可随时单独运行 `python3 scripts/export_gemini.py` 同步私人资料更新）。若遇到版本重置或旧清单残留需干净重装，可先卸载旧副本再安装（见 [兼容性与升级指南](compatibility.md)）。更新后提示开启新会话生效。

@@ -8,6 +8,10 @@
 本仓库发布的唯一插件，只含 14 个技能：隐式的 `letsgo` 与显式的 `stepping-begin`、`stepping-doit`、`stepping-finish`、`take-notes`、`cad-qto`、`guide-me`、`handle-it`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`，均位于 `plugins/letsgo/skills/` 目录。
 _Avoid_: 技能包、skill 集合
 
+**Gemini 导出包**:
+由仓库导出脚本在本机单向编译生成、供导入个人 Gemini 客户端的单包归档 `letsgo.zip` 与全局指令 `GEMINI-INSTRUCTIONS.md`；可内嵌本机私人资料副本，存放在仓外 `~/.agents/letsgo/generated/gemini/`，不属于发布的插件载荷。
+_Avoid_: Gemini 插件、双端插件
+
 **CAD 算量**:
 对应显式技能 `cad-qto`（`/letsgo:cad-qto`）：借助 `ODAFileConverter` 或 `dwg2dxf` 将 `.dwg` 转为临时 `.dxf` 后，用 `ezdxf` 确定性脚本批量提取图层长度、闭合面积、图块计数与标注文本，并与 PDF 渲染图进行双轨工程量复核。
 _Avoid_: 纯人工数图、只靠视觉估量

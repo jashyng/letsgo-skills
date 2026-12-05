@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -45,10 +46,14 @@ class SyncLocalClientsTests(unittest.TestCase):
         repo: Path,
         agy_bin: Path | str,
         *args: str,
+        extra_env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         env = os.environ.copy()
         env["LETSGO_REPO_ROOT"] = str(repo)
         env["AGY_BIN"] = str(agy_bin)
+        env.setdefault("LETSGO_GEMINI_OUT_DIR", "")
+        if extra_env:
+            env.update(extra_env)
         return subprocess.run(
             ["sh", str(SCRIPT), *args],
             cwd=repo,
@@ -131,6 +136,44 @@ echo "- letsgo (enabled, 0.0.15)"''',
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         calls = log_file.read_text(encoding="utf-8")
         self.assertNotIn("install", calls)
+
+    def test_sync_refreshes_gemini_export_and_skips_in_check_only(self) -> None:
+        repo, bin_dir, _ = self._create_fixture("0.0.22")
+        (repo / "scripts").mkdir(parents=True)
+        for script_name in ("export_gemini.py", "validate.py", "changelog_guard.py"):
+            shutil.copy2(ROOT / "scripts" / script_name, repo / "scripts" / script_name)
+        shutil.copytree(
+            ROOT / "plugins" / "letsgo" / "skills" / "letsgo",
+            repo / "plugins" / "letsgo" / "skills" / "letsgo",
+        )
+
+        personal_dir = repo.parent / "personal"
+        personal_dir.mkdir()
+        (personal_dir / "index.md").write_text("- 主机：hosts.md\n", encoding="utf-8")
+        (personal_dir / "hosts.md").write_text("## stub-node\n- SSH 别名：stub-node\n", encoding="utf-8")
+        gemini_out = repo.parent / "gemini-out"
+
+        agy = self._write_stub(
+            bin_dir,
+            "agy",
+            '''if [ "$1" = "plugin" ] && [ "$2" = "list" ]; then
+  echo "- letsgo (enabled, 0.0.22)"
+fi''',
+        )
+        extra_env = {
+            "LETSGO_PERSONAL_DIR": str(personal_dir),
+            "LETSGO_GEMINI_OUT_DIR": str(gemini_out),
+        }
+
+        check_res = self._run_sync(repo, agy, "--check-only", extra_env=extra_env)
+        self.assertEqual(check_res.returncode, 0, check_res.stdout + check_res.stderr)
+        self.assertFalse(gemini_out.exists())
+
+        sync_res = self._run_sync(repo, agy, extra_env=extra_env)
+        self.assertEqual(sync_res.returncode, 0, sync_res.stdout + sync_res.stderr)
+        self.assertIn("Gemini 导出包", sync_res.stdout)
+        self.assertTrue((gemini_out / "letsgo.zip").is_file())
+        self.assertTrue((gemini_out / "GEMINI-INSTRUCTIONS.md").is_file())
 
 
 if __name__ == "__main__":

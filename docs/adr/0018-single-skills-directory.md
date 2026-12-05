@@ -1,6 +1,6 @@
 # 单一技能目录，基础规则并入隐式技能 letsgo
 
-> 状态：技能列表已被 [ADR-0019](0019-write-an-article-skill.md) 修订（新增 `write-an-article`），三端与 `openai.yaml` 契约已被 [ADR-0031](0031-antigravity-only-and-quota-discipline.md) 收敛为 Antigravity 单端。
+> 状态：技能列表已被 [ADR-0019](0019-write-an-article-skill.md) 修订（新增 `write-an-article`），三端与 `openai.yaml` 契约已被 [ADR-0031](0031-antigravity-only-and-quota-discipline.md) 收敛为 Antigravity 单端，`letsgo` 斜杠菜单隐藏字段已被 [ADR-0036](0036-slash-hidden-letsgo-and-gemini-export.md) 切换为 `disable-slash-command: true`。
 
 修订 [ADR-0016](0016-support-antigravity.md) 的双目录分流与 [ADR-0017](0017-minimal-plugin.md) 的技能列表。
 

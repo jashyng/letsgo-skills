@@ -8,13 +8,13 @@
 
 | 宿主端 | 插件清单 | 安装来源 | 技能调用形式 | 备注 |
 | --- | --- | --- | --- | --- |
-| Antigravity（CLI / Desktop / IDE） | `plugins/letsgo/plugin.json`（仅允许受支持字段） | 本地开发副本 `agy plugin install plugins/letsgo` | 隐式 `letsgo`；显式 `/letsgo:<名称>` | 不使用市场清单；`agy plugin validate --strict` 因 `name` 与目录名不一致产生的警告为预期行为 |
+| Antigravity（CLI / Desktop / IDE） | `plugins/letsgo/plugin.json`（仅允许受支持字段） | 本地开发副本 `agy plugin install plugins/letsgo` | 隐式 `letsgo`（`/` 菜单隐藏）；显式 `/letsgo:<名称>` | 不使用市场清单；`agy plugin validate --strict` 因 `name` 与目录名不一致产生的警告为预期行为 |
 
 ### 技能布局与配额红线
 
-插件仅包含唯一 `plugins/letsgo/skills/` 目录，共 14 个技能（[ADR-0018](adr/0018-single-skills-directory.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)）：
+插件仅包含唯一 `plugins/letsgo/skills/` 目录，共 14 个技能（[ADR-0018](adr/0018-single-skills-directory.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)）：
 
-- 隐式基础规则技能：`letsgo`（`name: "letsgo"`，`user-invocable: false`）。
+- 隐式基础规则技能：`letsgo`（`name: "letsgo"`，`disable-slash-command: true`，在 `/` 菜单隐藏但保持隐式自动选用）。
 - 显式技能（共 13 个，均配置 `disable-model-invocation: true`，`name` 为 `letsgo:<目录名>`）：`stepping-begin`、`stepping-doit`、`stepping-finish`、`take-notes`、`cad-qto`、`guide-me`、`handle-it`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`。
 - **防 4× 扣费与无钩子边界**（[ADR-0010](adr/0010-no-hooks-skills-carry-rules.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)）：`letsgo` 插件不使用任何生命周期事件钩子（`hooks/`、`rules/`、`hooks` 字段），也不包含任何 `agents/` 自定义智能体或 `openai.yaml`（防止触发自定义智能体 4× 扣费），均由 `scripts/validate.py` 机械拦截。
 
@@ -34,6 +34,7 @@
 - **`stepping-begin` 模式参数边界**：默认不传参数（或传 `--simple`）时仅将涉及状态变动的动作拆入步进列表，前置只读盘点与调查由智能体在展示第 1 步前内部完成（纯只读任务保留单步 `只读` 或 `报告` 兜底）；传 `--full`（兼容 `--total`、`--fully`）时才纳入只读步骤。
 - **`context-viewer` 与 `/btw` 边界**：内置 `scripts/context_viewer.py` 仅依赖 Python 标准库（`sqlite3` `mode=ro` 只读查询 `$ANTIGRAVITY_APP_DATA_DIR/conversations/<id>.db` 与 `transcript.jsonl`），不依赖任何外部插件。`/btw` 为 Antigravity 宿主原生斜杠命令，须由用户在输入框发送 `/btw /letsgo:context-viewer` 在旁支标签页无污染查看，亦支持直接 `/letsgo:context-viewer` 调用；若受限终端沙箱或 CLI `/btw` 模式拦截工作区外 `~/.gemini/antigravity/` 读取，须放行只读权限或改在主对话查看。
 - **`script-it` 与 `help` 运行边界**：`script-it` 优先按“参数 `--out`／自然语言 > 私人资料 `outputs.md` > 现场推荐（仓内 `scripts/`／个人 `~/.agents/letsgo/generated/scripts/`／服务目录）”落盘，参考或增强 `--use` 已有脚本时遵守 `change-safety.md` 备份边界；`help` 实时读取当前插件 `plugin.json` 与 `skills/*/SKILL.md` 输出速览，不硬编码过期版本。
+- **仓外 `Gemini 导出包` 边界**（[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)）：`scripts/export_gemini.py` 仅将 `letsgo` 通用基础规则子集与经凭据扫描的本机私人资料单向导出至仓外 `~/.agents/letsgo/generated/gemini/`（目录 `0700`、文件 `0600`），包含 `GEMINI-INSTRUCTIONS.md`（4 句全局自定义指令）与单技能 `letsgo.zip`（根 `SKILL.md` + `references/personal/*`，默认注入脱敏后的主机别名与域名，支持 `--no-entity-hints` 关闭；本机无私人资料时降级为通用包）；不导出 13 个显式子技能，且在 Gemini 云端收到私人资料更新请求时仅说明限制并引导回 Antigravity 或输出本机更新与重导出命令集。
 
 ## 演进阶段与版本兼容契约
 
@@ -88,6 +89,7 @@ agy plugin list | grep -F 'letsgo'
 
 | 迁移节点 | 变更与重映射说明 | 参考决策 |
 | --- | --- | --- |
+| `0.0.22`（2026-12-05） | 将 `letsgo` 隐式技能由遗留 `user-invocable: false` 切换为 Antigravity 原生 `disable-slash-command: true`（仅从 `/` 菜单隐藏，保留完整隐式发现）；`validate.py` 拦截 `user-invocable` 回流；仓库新增仓外单向 `scripts/export_gemini.py` 生成个人 Gemini 导入包（`GEMINI-INSTRUCTIONS.md` + `letsgo.zip`），并接入 `scripts/sync-local-clients.sh` 自动刷新 | [ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md) |
 | `0.0.21`（2026-12-04） | 新增三个显式技能：`context-viewer`（`/letsgo:context-viewer`，含只读 `scripts/context_viewer.py`，推荐配合 `/btw` 使用）、`script-it`（`/letsgo:script-it`）与 `help`（`/letsgo:help`）；`guide-me` 与 `handle-it` 确立双向互斥、`--skills` 参数、`swarm` 指代原生 `/swarm` 消歧以及按需评估并预锁 `tdd`/`code-review`/`implement` 接缝与基点；`stepping-begin` 默认仅拆变动步骤、支持 `--full`/`--simple` 参数；技能总数由 11 个增至 14 个（显式 13 个） | [ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md) |
 | `0.0.17`（2026-12-01） | 新增显式技能 `cad-qto`（`/letsgo:cad-qto`，含 `scripts/cad_qto.py`），支持 `ODAFileConverter` / `dwg2dxf` 转档与 `ezdxf` 矢量算量（图层长度、面积、块计数、标注提取与 PDF 双轨核验）；技能数由 10 个增至 11 个（显式 10 个） | [ADR-0033](adr/0033-cad-qto-skill.md) |
 | `0.0.16`（2026-11-30） | 整合 `guide`、`matt-flow`、`ui-design` 为配对推进技能 `guide-me`（引导式）与 `handle-it`（托管式），共用 `advance/` 与按领域读取的 `routes/engineering.md`、`routes/interface.md`；`write-an-article` 更名为 `take-notes`（术语改为笔记，兜底目录改为 `notes/`）；插件技能数由 11 个精简为 10 个。旧 `/letsgo:guide` → `/letsgo:guide-me`（需代跑少参与用 `/letsgo:handle-it`）；旧 `/letsgo:matt-flow`、`/letsgo:ui-design` → 依偏好用 `/letsgo:guide-me` 或 `/letsgo:handle-it`；旧 `/letsgo:write-an-article` → `/letsgo:take-notes` | [ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md) |

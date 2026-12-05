@@ -1,9 +1,11 @@
 #!/bin/sh
-# 同步并核验本机 Antigravity 已安装的 letsgo 插件版本与仓库清单一致。
+# 同步并核验本机 Antigravity 已安装的 letsgo 插件版本与仓库清单一致，并在正常同步后刷新仓外 Gemini 导出包。
 # 用法：scripts/sync-local-clients.sh [--check-only]
-# 环境变量（均可选，用于指定仓库目录或替换 agy 可执行文件）：
-#   LETSGO_REPO_ROOT  仓库根目录（默认取脚本所在目录的上一级）
-#   AGY_BIN           Antigravity CLI 命令或路径（默认 agy；设为空字符串表示跳过）
+# 环境变量（均可选，用于指定仓库目录、导出目录或替换 agy 可执行文件）：
+#   LETSGO_REPO_ROOT      仓库根目录（默认取脚本所在目录的上一级）
+#   AGY_BIN               Antigravity CLI 命令或路径（默认 agy；设为空字符串表示跳过）
+#   LETSGO_GEMINI_OUT_DIR Gemini 导出包输出目录（默认 ~/.agents/letsgo/generated/gemini；设为空字符串表示跳过）
+#   LETSGO_PERSONAL_DIR   本机私人资料目录（默认 ~/.agents/letsgo/personal）
 
 set -eu
 
@@ -88,4 +90,8 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
   printf 'Antigravity 核验完成（当前版本 %s）。\n' "$VERSION"
 else
   printf 'Antigravity 同步与核验完成（版本 %s），请开启新会话使更新生效。\n' "$VERSION"
+  gemini_out=${LETSGO_GEMINI_OUT_DIR-$HOME/.agents/letsgo/generated/gemini}
+  if [ -n "$gemini_out" ] && [ -f "$REPO_ROOT/scripts/export_gemini.py" ]; then
+    python3 -B "$REPO_ROOT/scripts/export_gemini.py" --repo-root "$REPO_ROOT" --out-dir "$gemini_out"
+  fi
 fi

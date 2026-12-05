@@ -22,3 +22,8 @@ __pycache__/
 /.codex/
 /.gemini/
 /.scratch/
+
+# 本地调试或误触生成的 Gemini 导出产物兜底忽略（默认输出在仓外 ~/.agents/letsgo/generated/gemini/）
+/dist/
+*gemini*.zip
+/GEMINI-INSTRUCTIONS.md

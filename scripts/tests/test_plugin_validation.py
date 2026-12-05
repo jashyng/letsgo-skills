@@ -131,8 +131,40 @@ class PluginValidationTests(unittest.TestCase):
         self.assertRejected("name must be 'letsgo:stepping-begin'")
 
     def test_rules_skill_must_stay_hidden_from_slash_menu(self) -> None:
-        self.edit(f"{SKILLS}/letsgo/SKILL.md", "user-invocable: false\n", "")
-        self.assertRejected("must be implicit and hidden")
+        rel = f"{SKILLS}/letsgo/SKILL.md"
+        path = self.fixture / rel
+        original = path.read_text(encoding="utf-8")
+        try:
+            self.edit(rel, "disable-slash-command: true\n", "")
+            self.assertRejected("must be implicit and hidden")
+        finally:
+            path.write_text(original, encoding="utf-8")
+
+        for extra in (
+            "disable-model-invocation: true\n",
+            "user-invocable: false\n",
+            'metadata:\n  short-description: "x"\n',
+        ):
+            with self.subTest(extra=extra):
+                try:
+                    self.edit(rel, "disable-slash-command: true\n", f"disable-slash-command: true\n{extra}")
+                    expected = (
+                        "retired Claude Code field user-invocable"
+                        if "user-invocable" in extra
+                        else "must be implicit and hidden"
+                    )
+                    self.assertRejected(expected)
+                finally:
+                    path.write_text(original, encoding="utf-8")
+
+        explicit_rel = f"{SKILLS}/stepping-begin/SKILL.md"
+        explicit_path = self.fixture / explicit_rel
+        explicit_orig = explicit_path.read_text(encoding="utf-8")
+        try:
+            self.edit(explicit_rel, "disable-model-invocation: true\n", "disable-model-invocation: true\nuser-invocable: false\n")
+            self.assertRejected("retired Claude Code field user-invocable")
+        finally:
+            explicit_path.write_text(explicit_orig, encoding="utf-8")
 
     def test_letsgo_skill_must_link_temp_capabilities(self) -> None:
         self.replace_all(f"{SKILLS}/letsgo/SKILL.md", "(references/temp-capabilities.md)", "(references/language.md)")
