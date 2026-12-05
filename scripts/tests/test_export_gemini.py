@@ -35,7 +35,7 @@ class ExportGeminiTests(unittest.TestCase):
         path.write_text(content, encoding="utf-8")
         return path
 
-    def test_slice1_exports_valid_zip_and_instructions_with_permissions(self) -> None:
+    def test_exports_valid_zip_and_instructions_with_private_permissions(self) -> None:
         self._write_personal(
             "index.md",
             "# 私人资料索引\n\n- 主机与 SSH：hosts.md\n- 域名：domains.md\n",
@@ -97,7 +97,7 @@ class ExportGeminiTests(unittest.TestCase):
             for agy_key in ("disable-slash-command", "disable-model-invocation", "user-invocable", "argument-hint", "metadata"):
                 self.assertNotIn(agy_key, fm)
 
-    def test_slice2_extracts_sanitized_entity_hints_and_respects_flag(self) -> None:
+    def test_extracts_sanitized_entity_hints_and_respects_no_entity_hints_flag(self) -> None:
         self._write_personal(
             "index.md",
             "- hosts.md\n- domains.md\n- outputs.md\n",
@@ -110,6 +110,8 @@ class ExportGeminiTests(unittest.TestCase):
                 "- SSH 别名：hk-relay-ssh\n"
                 "- 地址：203.0.113.42:2222 / [2001:db8::1]\n"
                 "- 备用：`ssh ubuntu@backup-node` 192.168.1.10\n"
+                "- 探测：`ssh -v probe-box uptime`\n"
+                "- 代理：`socks5://socks-gw.internal-only.invalid:1080`\n"
                 "- 联系：ops@example-corp.net\n"
                 "- 用户：root, admin\n"
                 "- 配置路径：/etc/nginx/nginx.conf ~/secrets/key\n"
@@ -138,6 +140,7 @@ class ExportGeminiTests(unittest.TestCase):
         self.assertIn("hk-relay", res.entity_hints)
         self.assertIn("hk-relay-ssh", res.entity_hints)
         self.assertIn("backup-node", res.entity_hints)
+        self.assertIn("probe-box", res.entity_hints)
         self.assertIn("portal.demo-cloud.org", res.entity_hints)
         self.assertIn("api.demo-cloud.org", res.entity_hints)
 
@@ -151,6 +154,8 @@ class ExportGeminiTests(unittest.TestCase):
             "ubuntu",
             "root",
             "admin",
+            "uptime",
+            "socks-gw.internal-only.invalid",
             "/etc/nginx",
             "~/secrets",
             "8443",
@@ -204,7 +209,7 @@ class ExportGeminiTests(unittest.TestCase):
             self.assertNotIn("long-node-name-item-000", fm["description"])
             self.assertNotIn("portal.demo-cloud.org", fm["description"])
 
-    def test_slice3_graceful_fallback_without_personal_data(self) -> None:
+    def test_degrades_gracefully_when_personal_dir_missing_or_empty(self) -> None:
         missing_personal = self.base / "not-created-personal"
         cli = subprocess.run(
             [
@@ -242,13 +247,16 @@ class ExportGeminiTests(unittest.TestCase):
         self.assertEqual(res.entity_hints, ())
         export_gemini.validate_gemini_zip(res.zip_path)
 
-    def test_slice4_blocks_suspected_credentials_without_echoing_secret(self) -> None:
+    def test_blocks_suspected_credentials_without_echoing_secrets(self) -> None:
         cases = (
             ("private_key", "hosts.md", "## node-a\n-----BEGIN OPENSSH PRIVATE KEY-----\nabcdef\n"),
             ("openai_prefix", "hosts.md", "## node-a\n- key: sk-proj-abcdefghijklmnopqrstuvwxyz123456\n"),
             ("github_pat", "hosts.md", "## node-a\n- pat: github_pat_11ABCDEFG_0123456789abcdefghij\n"),
             ("bearer", "domains.md", "## a.example.com\nAuthorization: Bearer topsecret_token_998877\n"),
             ("password_assign", "hosts.md", "## node-a\npassword: SuperSecretPassword123!\n"),
+            ("short_password", "hosts.md", "## node-a\npassword: pass\n"),
+            ("bold_password", "hosts.md", "## node-a\n- **password**: BoldSecret99\n"),
+            ("cn_password", "hosts.md", "## node-a\n- 密码：MyCnPass88\n"),
         )
         for label, filename, body in cases:
             with self.subTest(case=label):
@@ -268,12 +276,32 @@ class ExportGeminiTests(unittest.TestCase):
                     )
                 err_msg = str(ctx.exception)
                 self.assertIn(f"{filename}:", err_msg)
-                self.assertNotIn("SuperSecretPassword123!", err_msg)
-                self.assertNotIn("topsecret_token_998877", err_msg)
-                self.assertNotIn("sk-proj-", err_msg)
-                self.assertNotIn("github_pat_", err_msg)
-                self.assertNotIn("BEGIN OPENSSH PRIVATE KEY", err_msg)
+                for leak in (
+                    "SuperSecretPassword123!",
+                    "BoldSecret99",
+                    "MyCnPass88",
+                    "pass",
+                    "topsecret_token_998877",
+                    "sk-proj-",
+                    "github_pat_",
+                    "BEGIN OPENSSH PRIVATE KEY",
+                ):
+                    self.assertNotIn(leak, err_msg)
                 self.assertFalse((self.out_dir / "letsgo.zip").exists())
+
+        # index.md 本身存在疑似凭据时同样阻断。
+        for child in list(self.personal_dir.iterdir()):
+            child.unlink()
+        self._write_personal("index.md", "- 资料：hosts.md\npassword: IndexLeak99\n")
+        self._write_personal("hosts.md", "## safe-node\n")
+        with self.assertRaises(export_gemini.CredentialLeakError) as idx_ctx:
+            export_gemini.export_gemini_bundle(
+                repo_root=ROOT,
+                personal_dir=self.personal_dir,
+                out_dir=self.out_dir,
+            )
+        self.assertIn("index.md:2", str(idx_ctx.exception))
+        self.assertNotIn("IndexLeak99", str(idx_ctx.exception))
 
         # 安全说明写法（密钥路径 / 无密码 / 禁用口令）不应误报。
         for child in list(self.personal_dir.iterdir()):
@@ -330,6 +358,41 @@ class ExportGeminiTests(unittest.TestCase):
         with zipfile.ZipFile(bad_zip, "w") as zf:
             zf.writestr("SKILL.md", "---\nname: letsgo\ndescription: x\n---\n[bad](../secret.md)\n")
         with self.assertRaisesRegex(ValueError, "invalid markdown link"):
+            export_gemini.validate_gemini_zip(bad_zip)
+
+        with zipfile.ZipFile(bad_zip, "w") as zf:
+            zf.writestr("SKILL.md", "---\nname: letsgo\ndescription: x\n---\n[missing](references/missing.md)\n")
+        with self.assertRaisesRegex(ValueError, "broken link"):
+            export_gemini.validate_gemini_zip(bad_zip)
+
+        with zipfile.ZipFile(bad_zip, "w") as zf:
+            zf.writestr("SKILL.md", "---\nname: letsgo\ndescription: x\n---\n")
+            zf.writestr(".DS_Store", b"junk")
+        with self.assertRaisesRegex(ValueError, "forbidden OS/cache"):
+            export_gemini.validate_gemini_zip(bad_zip)
+
+        with zipfile.ZipFile(bad_zip, "w") as zf:
+            zf.writestr("SKILL.md", "---\nname: letsgo\ndescription: x\n---\n")
+            zf.writestr("../escape.md", "bad")
+        with self.assertRaisesRegex(ValueError, "unsafe path"):
+            export_gemini.validate_gemini_zip(bad_zip)
+
+        with zipfile.ZipFile(bad_zip, "w") as zf:
+            zf.writestr("SKILL.md", "---\nname: letsgo\ndescription: x\n---\n")
+            sym_info = zipfile.ZipInfo("references/personal/link.md")
+            sym_info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            zf.writestr(sym_info, "/etc/passwd")
+        with self.assertRaisesRegex(ValueError, "symbolic link"):
+            export_gemini.validate_gemini_zip(bad_zip)
+
+        with zipfile.ZipFile(bad_zip, "w") as zf:
+            zf.writestr("SKILL.md", "---\nname: letsgo\ndescription: x\ndisable-slash-command: true\n---\n")
+        with self.assertRaisesRegex(ValueError, "Antigravity-only"):
+            export_gemini.validate_gemini_zip(bad_zip)
+
+        with zipfile.ZipFile(bad_zip, "w") as zf:
+            zf.writestr("SKILL.md", "---\nname: letsgo\ndescription: x\n---\nRun agy plugin list\n")
+        with self.assertRaisesRegex(ValueError, "Antigravity-specific snippet"):
             export_gemini.validate_gemini_zip(bad_zip)
 
 

@@ -32,8 +32,10 @@ HEADING_RE = re.compile(r"^#{2,4}\s+(.+)$")
 TRAILING_NOTE_RE = re.compile(r"\s*[（(](?:[^()（）]*(?:用户声明|现场核验|待确认|\d{4}-\d{2}-\d{2})[^()（）]*)[)）]\s*$")
 SSH_ALIAS_FIELD_RE = re.compile(r"(?i)(?:SSH|ssh)\s*别名\s*[:：]\s*([^\s,，;；/()（）]+)")
 SSH_CONFIG_HOST_RE = re.compile(r"^\s*Host\s+([^\s#]+)")
-SSH_CMD_RE = re.compile(r"\bssh\s+(?:-[A-Za-z0-9]+\s+(?:\S+\s+)?)*([^\s`\"';|&]+)")
-URL_RE = re.compile(r"https?://[^\s`\"'<>()（）]+", re.I)
+SSH_CMD_RE = re.compile(
+    r"\bssh\s+(?:-(?:[bcDEeFIiJLlmOopQRSWw]\s+\S+|[1246AaCfGgKkMNnqsTtVvXxYy]+)\s+)*([^\s`\"';|&]+)"
+)
+URL_RE = re.compile(r"[a-z][a-z0-9+.-]*://[^\s`\"'<>()（）]+", re.I)
 EMAIL_OR_USERHOST_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+")
 DOMAIN_RE = re.compile(r"\b((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24})\b")
 IPV4_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
@@ -64,12 +66,12 @@ CREDENTIAL_DIRECT_PATTERNS = (
     re.compile(r"(?i)\bAuthorization\s*:\s*Bearer\s+[A-Za-z0-9._~+/=-]{8,}"),
 )
 CREDENTIAL_ASSIGN_RE = re.compile(
-    r"(?i)(?:^|[\s*`\"-])(?:password|passwd|pwd|api[_-]?key|access[_-]?token|"
-    r"auth[_-]?token|secret[_-]?key|private[_-]?key|token|secret|明文密码|登录密码|访问令牌|私钥正文)"
-    r"\s*[:=：]\s*(.+)"
+    r"(?i)(?:^|[\s*_`\"-])(?:password|passwd|pwd|api[_-]?key|access[_-]?token|"
+    r"auth[_-]?token|secret[_-]?key|private[_-]?key|token|secret|"
+    r"明文密码|登录密码|密码|访问令牌|私钥正文)[*_`\"']*\s*[:=：]\s*(.+)"
 )
-SAFE_CREDENTIAL_PREFIXES = ("无", "空", "禁用", "不", "未", "<", "~/", "/", "./", "${")
-SAFE_CREDENTIAL_WORDS = {"none", "null", "false", "true", "n/a", "na", "omitted", "redacted"}
+SAFE_CREDENTIAL_PREFIXES = ("无", "空", "禁用", "不", "未", "仅", "只", "<", "~/", "/", "./", "${")
+SAFE_CREDENTIAL_WORDS = {"none", "null", "false", "true", "no", "off", "disabled", "unset", "n/a", "na", "omitted", "redacted", "-"}
 UNSUPPORTED_EXTS = {".cs", ".kt", ".php", ".r", ".swift", ".ts", ".jsx"}
 FORBIDDEN_AGY_KEYS = {
     "disable-slash-command",
@@ -169,7 +171,7 @@ def _scan_credentials(files: list[tuple[str, Path]]) -> None:
             if (
                 rhs.startswith(SAFE_CREDENTIAL_PREFIXES)
                 or rhs_token.lower() in SAFE_CREDENTIAL_WORDS
-                or len(rhs_token) < 6
+                or len(rhs_token) < 4
             ):
                 continue
             raise CredentialLeakError(f"检测到疑似敏感凭据（已阻断导出，不输出原文）：{rel}:{lineno}")
@@ -302,14 +304,6 @@ def _render_skill_md(description: str, category_rels: list[str]) -> str:
     return "\n".join(lines)
 
 
-def _extract_skill_frontmatter_and_body(skill_text: str) -> tuple[dict, str]:
-    normalized = skill_text.replace("\r\n", "\n")
-    match = re.match(r"^---[ \t]*\n(.*?)\n---[ \t]*(?:\n(.*))?$", normalized, re.S)
-    if not match:
-        raise ValueError("SKILL.md missing valid YAML frontmatter delimiters")
-    return _validate.parse_simple_yaml(match.group(1)), match.group(2) or ""
-
-
 def validate_gemini_zip(zip_path: Path) -> None:
     """按 Gemini 导入规范对生成的 .zip 压缩包做黑盒结构与内容校验。"""
     with zipfile.ZipFile(zip_path, "r") as zf:
@@ -333,7 +327,12 @@ def validate_gemini_zip(zip_path: Path) -> None:
                 raise ValueError(f"unsupported or nested archive entry in Gemini zip: {member}")
 
         skill_text = zf.read("SKILL.md").decode("utf-8")
-        fm, body = _extract_skill_frontmatter_and_body(skill_text)
+        fm_errors: list[str] = []
+        fm, body = _validate.parse_frontmatter_text(skill_text, source_label="SKILL.md", errors=fm_errors)
+        if fm_errors:
+            raise ValueError(fm_errors[0])
+        if not fm:
+            raise ValueError("SKILL.md missing valid YAML frontmatter delimiters")
         name = fm.get("name")
         if not isinstance(name, str) or not GEMINI_NAME_RE.match(name) or len(name) > 64:
             raise ValueError(f"invalid Gemini skill name: {name!r}")
@@ -348,11 +347,7 @@ def validate_gemini_zip(zip_path: Path) -> None:
             if snippet in skill_text:
                 raise ValueError(f"Antigravity-specific snippet {snippet!r} found in Gemini SKILL.md")
 
-        masked = changelog_guard.mask_fenced_code_blocks(body)
-        masked = _validate.INLINE_CODE.sub("", masked)
-        for target in _validate.LINK.findall(masked):
-            if "://" in target or target.startswith(("mailto:", "tel:", "~", "#")):
-                continue
+        for target in _validate.extract_local_link_targets(body):
             if target.startswith("/") or "\\" in target or ".." in target.split("/"):
                 raise ValueError(f"invalid markdown link target in Gemini SKILL.md: {target}")
             if target not in names:

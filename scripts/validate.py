@@ -357,17 +357,24 @@ def parse_simple_yaml(text: str) -> dict:
     return root
 
 
-def frontmatter(path: Path, errors: list[str] | None = None) -> dict:
-    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
-    match = re.match(r"^---[ \t]*\n(.*?)\n---[ \t]*(?:\n|$)", text, re.S)
+def parse_frontmatter_text(text: str, source_label: str = "<text>", errors: list[str] | None = None) -> tuple[dict, str]:
+    """Extract and parse leading YAML frontmatter, returning (metadata, body)."""
+    normalized = text.replace("\r\n", "\n")
+    match = re.match(r"^---[ \t]*\n(.*?)\n---[ \t]*(?:\n(.*))?$", normalized, re.S)
     if not match:
-        return {}
+        return {}, normalized
     try:
-        return parse_simple_yaml(match.group(1))
+        return parse_simple_yaml(match.group(1)), match.group(2) or ""
     except ValueError as exc:
         if errors is not None:
-            errors.append(f"invalid YAML frontmatter in {path}: {exc}")
-        return {}
+            errors.append(f"invalid YAML frontmatter in {source_label}: {exc}")
+        return {}, match.group(2) or ""
+
+
+def frontmatter(path: Path, errors: list[str] | None = None) -> dict:
+    text = path.read_text(encoding="utf-8")
+    data, _ = parse_frontmatter_text(text, source_label=str(path), errors=errors)
+    return data
 
 
 def expected_name(skill: str) -> str:
@@ -443,17 +450,22 @@ def check_skills(errors: list[str], root: Path = ROOT) -> None:
     _check_reference_reachability(skills, errors, root)
 
 
+def extract_local_link_targets(text: str) -> list[str]:
+    """Extract relative local markdown link targets outside fenced and inline code."""
+    masked = changelog_guard.mask_fenced_code_blocks(text)
+    masked = INLINE_CODE.sub("", masked)
+    targets: list[str] = []
+    for target in LINK.findall(masked):
+        if "://" in target or target.startswith(("mailto:", "tel:", "~", "#")):
+            continue
+        targets.append(target)
+    return targets
+
+
 def _extract_local_markdown_links(path: Path, text: str | None = None) -> list[tuple[str, Path]]:
     """Extract relative local markdown links outside fenced and inline code."""
     content = path.read_text(encoding="utf-8") if text is None else text
-    masked = changelog_guard.mask_fenced_code_blocks(content)
-    masked = INLINE_CODE.sub("", masked)
-    links: list[tuple[str, Path]] = []
-    for target in LINK.findall(masked):
-        if "://" in target or target.startswith(("mailto:", "tel:", "~")):
-            continue
-        links.append((target, (path.parent / target).resolve()))
-    return links
+    return [(target, (path.parent / target).resolve()) for target in extract_local_link_targets(content)]
 
 
 def _check_reference_reachability(skills: Path, errors: list[str], root: Path) -> None:
