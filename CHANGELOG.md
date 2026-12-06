@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.26] - 2026-12-06
+
 ### 变更
 
 - **`hint-me` 更名为 `guide-me` 并改造为现场评估优先的轻量提示层**（[ADR-0039](docs/adr/0039-guide-me-lightweight-hint-layer.md)）：
