@@ -110,7 +110,7 @@ class PluginValidationTests(unittest.TestCase):
         self.assertRejected("plugin must not contain agents/: custom agents trigger 4x quota billing")
         shutil.rmtree(agents_dir)
 
-        skill_agents = self.fixture / SKILLS / "hint-me" / "agents"
+        skill_agents = self.fixture / SKILLS / "guide-me" / "agents"
         skill_agents.mkdir()
         (skill_agents / "openai.yaml").write_text("interface:\n  display_name: x\n", encoding="utf-8")
         self.assertRejected("retired Codex metadata or custom agent dir must not exist")
@@ -218,7 +218,7 @@ class PluginValidationTests(unittest.TestCase):
         self.assertRejected("cad-qto: must be explicit-only")
 
     def test_advance_skills_must_be_explicit(self) -> None:
-        for skill in ("hint-me",):
+        for skill in ("guide-me",):
             with self.subTest(skill=skill):
                 rel = f"{SKILLS}/{skill}/SKILL.md"
                 path = self.fixture / rel
@@ -236,7 +236,7 @@ class PluginValidationTests(unittest.TestCase):
             ("(../letsgo/references/advance/kickoff.md)", "../letsgo/references/advance/kickoff.md"),
             ("(../letsgo/references/orchestration.md)", "../letsgo/references/orchestration.md"),
         )
-        for skill in ("hint-me",):
+        for skill in ("guide-me",):
             rel = f"{SKILLS}/{skill}/SKILL.md"
             path = self.fixture / rel
             original = path.read_text(encoding="utf-8")
@@ -352,19 +352,19 @@ class PluginValidationTests(unittest.TestCase):
         path = self.fixture / rel
         original = path.read_text(encoding="utf-8")
         try:
-            self.append(rel, "\n推进方式可参见 /letsgo:hint-me。\n")
+            self.append(rel, "\n推进方式可参见 /letsgo:guide-me。\n")
             self.assertEqual(self.run_validation(), [])
         finally:
             path.write_text(original, encoding="utf-8")
 
         cases = (
             "letsgo:guide",
-            "letsgo:guide-me",
+            "letsgo:hint-me",
             "letsgo:handle-it",
             "letsgo:matt-flow",
             "letsgo:ui-design",
             "letsgo:write-an-article",
-            "guide-me",
+            "hint-me",
             "handle-it",
             "matt-flow",
             "ui-design",
@@ -376,12 +376,28 @@ class PluginValidationTests(unittest.TestCase):
             "长程托管",
             "引导式",
             "托管式",
+            "提示词回顾",
+            "后续路线",
+            "🎓引导",
+            "⌨️需你发送",
         )
         for token in cases:
             with self.subTest(token=token):
                 try:
                     self.append(rel, f"\n旧引用：{token}。\n")
                     self.assertRejected(f"legacy reference in {rel}: {token}")
+                finally:
+                    path.write_text(original, encoding="utf-8")
+
+        for snippet, matched in (
+            ("使用hint-me技能", "hint-me"),
+            ("使用/letsgo:hint-me技能", "letsgo:hint-me"),
+            ("使用/letsgo:guide技能", "letsgo:guide"),
+        ):
+            with self.subTest(snippet=snippet):
+                try:
+                    self.append(rel, f"\n{snippet}\n")
+                    self.assertRejected(f"legacy reference in {rel}: {matched}")
                 finally:
                     path.write_text(original, encoding="utf-8")
 
@@ -524,13 +540,13 @@ class PluginValidationTests(unittest.TestCase):
             with self.subTest(doc=rel):
                 path = self.fixture / rel
                 original = path.read_text(encoding="utf-8")
-                updated = re.sub(r"(?<![A-Za-z0-9_:-])hint-me(?![A-Za-z0-9_:-])", "removed-item", original)
+                updated = re.sub(r"(?<![A-Za-z0-9_:-])guide-me(?![A-Za-z0-9_:-])", "removed-item", original)
                 self.assertNotEqual(updated, original)
                 try:
                     path.write_text(updated, encoding="utf-8")
                     errors = "\n".join(self.run_validation())
                     self.assertIn(f"{rel} is missing expected skills:", errors)
-                    self.assertIn("'hint-me'", errors)
+                    self.assertIn("'guide-me'", errors)
                 finally:
                     path.write_text(original, encoding="utf-8")
 
@@ -538,9 +554,9 @@ class PluginValidationTests(unittest.TestCase):
         path = self.fixture / "GLOSSARY.md"
         original = path.read_text(encoding="utf-8")
         updated = re.sub(r"(?<![A-Za-z0-9_:-])letsgo(?![A-Za-z0-9_:-])", "other", original)
-        updated += "\n示例命令：/letsgo:hint-me\n"
+        updated += "\n示例命令：/letsgo:guide-me\n"
         self.assertIn("letsgo-skills", updated)
-        self.assertIn("/letsgo:hint-me", updated)
+        self.assertIn("/letsgo:guide-me", updated)
         path.write_text(updated, encoding="utf-8")
         self.assertRejected("GLOSSARY.md is missing expected skills: ['letsgo']")
 

@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### 变更
+
+- **`hint-me` 更名为 `guide-me` 并改造为现场评估优先的轻量提示层**（[ADR-0039](docs/adr/0039-guide-me-lightweight-hint-layer.md)）：
+  - 技能重命名为 `guide-me`（`/letsgo:hint-me` → `/letsgo:guide-me`，注意与 `0.0.16`～`0.0.22` 旧版 `guide-me` 含义不同）；在 `advance/core.md` 第 0 节确立**现场评估优先**总原则，明确显式调用后本会话持续生效（`/compact` 后仍有效）；首次调用仅输出 1 行判断理由与起步提示（不读业务代码、不查证、不出方案），与具体任务命令同发时跳过起步提示仅作为结尾提示层；
+  - 轻量化回复提示与收尾：回复提示改为 1～3 条不凑数（第 1 条为 `⭐推荐`，标签更新为 `💡引导`／`🤖托管`／`🙋需你发送`，取消“首次出现标引导”规则与正文能力说明行）；`core.md` 新增分类起步线索（覆盖技能、MCP、插件、内置子智能体与原生命令）；取消**后续路线**、`🧭（路线 k/N）` 首行、≤5 行开工方案与**提示词回顾**，改为极简**完工报告**（现场评估存在值得做的后续事项时附回复提示）；普通停点免读 `kickoff.md` 与 `orchestration.md`；
+  - 实施阶段提示默认偏向一次性托管跑完（前置评估 `/to-spec` → `/to-tickets` 及 `/goal`、`/implement-spec`、`/swarm`、`/implement`／`tdd`／`code-review`，验收档位与 Git 收尾及工程约束预先写入提示词，提示外最多 1 行开工清单）；新开会话交接按现场评估三选一（直接指针／matt `/handoff`／兜底 `kickoff.md`），一次性托管跑完不附 `/letsgo:guide-me`、仍需多轮交互则附于末尾；
+  - 同步更新 `plugin.json` 描述、`help/SKILL.md`、`letsgo/SKILL.md`、`orchestration.md`、`routes/engineering.md`、`temp-capabilities.md`、`GLOSSARY.md`（新增`现场评估优先`、`起步提示`、`完工报告`、`交接方式`）、`README.md`、`docs/authoring.md`、`docs/compatibility.md`（含旧目录残留卸载重装指引）、`scripts/validate.py`（移出 `guide-me`，新增拦截 `hint-me`、`提示词回顾`、`后续路线`、`🎓引导`、`⌨️需你发送`）与单元测试。
+
 ## [0.0.25] - 2026-12-06
 
 ### 变更

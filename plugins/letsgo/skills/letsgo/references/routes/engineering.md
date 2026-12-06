@@ -26,7 +26,7 @@
   - 实现与验证：`/implement`、`/implement-spec`、`/tdd`、`/diagnosing-bugs`
   - 审查与沉淀：`/code-review`、`/pr`、`/retro`
 - **按需评估与接缝／基点预锁**：并非所有工程任务都适用 `tdd`、`code-review` 或 `implement`——简单微改、纯文档／配置／独立脚本经现场评估不需要时直接跳过，不硬性添加。一旦评估决定选用：
-  - `to-spec` 与 `tdd` 启动前确认测试接缝，并在开工方案、开工提示词与 worker `brief`（及按需生成的开工单 `kickoff.md`）中明文注明“测试接缝已预确认，不得停下复问”；
+  - `to-spec` 与 `tdd` 启动前确认测试接缝，并在实施提示词与 worker `brief`（及按需生成的交接文档）中明文注明“测试接缝已预确认，不得停下复问”；
   - `code-review` 须提前锁定对比基点（如 `<源分支>...HEAD`）与 Spec/Standards 来源，并要求修复阻断／重要发现后复验清零；
   - 单任务／少数独立编码单优先用 `/implement`（一次性覆盖 `tdd` + `code-review`）；多工单 `/swarm` 为控制多子智能体审查开销，优先“逐单 `tdd` + 收口统一双轴 `code-review` 清零”（仅高风险核心单按需单跑 `/implement`）；持有代跑授权连续推进在无额外提示词时同样遵守。
 - **上下文与门禁节奏**：`to-spec` → `to-tickets` 在同会话连续完成，若选择 `/implement-spec` 整套跑则建议在单仓任务图明确后统一启动；持有代跑授权推进时在访谈达成共识、`/prototype` 出结论、`/wayfinder` 决策工单、`/triage` 判定及选择续接方式（`/compact` 压缩或新开会话）处停作门禁。

@@ -29,7 +29,7 @@ EXPECTED_SKILLS = {
     "stepping-finish",
     "take-notes",
     "cad-qto",
-    "hint-me",
+    "guide-me",
     "prove-it",
     "try-swarm",
     "git-wrap",
@@ -85,7 +85,7 @@ SKILL_ROUTE_MAP = {
         "references/temp-capabilities.md",
         "references/orchestration.md",
     ),
-    "hint-me": ADVANCE_ROUTES,
+    "guide-me": ADVANCE_ROUTES,
     "try-swarm": TRY_SWARM_ROUTES,
     "git-wrap": GIT_WRAP_ROUTES,
     "stepping-begin": STEPPING_ROUTES,
@@ -104,9 +104,10 @@ LEGACY_PATTERNS = (
     re.compile(r"_rules/|skills-codex|letsgo:personal|letsgo:conventions"),
     re.compile(r"letsgo:skill-walk|grill-gate\.md"),
     re.compile(
-        r"letsgo:(?:guide(?:-me)?\b|handle-it\b|matt-flow\b|ui-design\b|write-an-article\b)"
-        r"|\b(?:guide-me|handle-it|matt-flow|ui-design|write-an-article)\b"
+        r"letsgo:(?:guide|hint-me|handle-it|matt-flow|ui-design|write-an-article)(?![A-Za-z0-9_-])"
+        r"|(?<![A-Za-z0-9_-])(?:hint-me|handle-it|matt-flow|ui-design|write-an-article)(?![A-Za-z0-9_-])"
         r"|matt-route\.md|ui-route\.md|product/articles|仅隐式|长程托管|引导式|托管式"
+        r"|提示词回顾|后续路线|🎓引导|⌨️需你发送"
     ),
 )
 RETIRED_MULTIHOST_PATHS = (
