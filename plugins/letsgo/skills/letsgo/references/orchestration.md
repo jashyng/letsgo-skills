@@ -1,6 +1,6 @@
 # 实施形态与极简提示词
 
-适用于 `letsgo`（原生 `/swarm` 或多智能体编排场景）、`letsgo:hint-me` 与 `letsgo:try-swarm` 共用的实施形态择优、编排器互斥、原生 `/swarm` 协作约定与极简提示词规范。
+适用于 `letsgo`（原生 `/swarm` 或多智能体编排场景）、`letsgo:hint-me`、`letsgo:try-swarm` 与 `letsgo:git-wrap`（合并输出降噪）共用的实施形态择优、编排器互斥、原生 `/swarm` 协作约定与极简提示词规范。
 
 ## 1. 五种实施形态择优
 

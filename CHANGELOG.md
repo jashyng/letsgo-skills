@@ -9,7 +9,7 @@
 - **补充多智能体协同、工程交付与 `git-wrap` 复盘规则**：
   - `plugins/letsgo/skills/letsgo/references/orchestration.md` 第 4 节完善防 `[stall]` 误报（发起预计 >1 分钟长任务前及长耗时多阶段推进中途先发不含 `@` 的 `[progress]` 状态备忘），并新增“共享契约底座预登记或分模块拆分防并行冲突”与“合并与 `git` 输出降噪”（`git merge --no-stat` / `git diff --shortstat`）；
   - `plugins/letsgo/skills/letsgo/references/routes/engineering.md` 第 1 节补充将只读外部仓与独立构建／发布边界记入项目根 `CODING_STANDARDS.md`（作 Standards 审查轴显式例外）、将高耗时无障碍与色彩对比度数值校验左移至快速单元测试，以及将复盘沉淀的机械确定性规则优先固化为 lint／类型签名／校验脚本门禁；
-  - `plugins/letsgo/skills/git-wrap/SKILL.md` 第 4 节补充大规模合并或合流多提交分支时使用 `git merge --no-stat`（按需辅以 `git diff --shortstat`）降噪。
+  - `plugins/letsgo/skills/git-wrap/SKILL.md` 第 4 节关联引用 `orchestration.md` 第 4 节的合并与 `git` 输出降噪约定，消除跨文件规则重复。
 - **串联 `shellcheck` 静态检查门禁**：在 `scripts/validate.py` 新增 `check_shell_scripts`（扫描 `scripts/*.sh`，`CI` 环境缺失 `shellcheck` 时阻断）并补充单元测试；修复 `scripts/release.sh` 与 `scripts/sync-local-clients.sh` 的 `SC1007` 告警；在 `.github/workflows/validate.yml` 补充 `shellcheck scripts/*.sh` CI 步骤。
 
 ## [0.0.24] - 2026-12-05

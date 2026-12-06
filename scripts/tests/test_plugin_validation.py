@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
-import io
 import json
 import os
 import re
@@ -13,7 +11,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,10 +42,24 @@ class PluginValidationTests(unittest.TestCase):
     def run_validation(self) -> list[str]:
         return validate.validate_repo(self.fixture)
 
-    def run_cli_validate(self) -> subprocess.CompletedProcess[str]:
+    def run_cli_validate(self, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, "scripts/validate.py"], cwd=self.fixture, text=True, capture_output=True, check=False
+            [sys.executable, "scripts/validate.py"],
+            cwd=self.fixture,
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
         )
+
+    def make_fake_shellcheck_dir(self, exit_code: int, message: str = "") -> Path:
+        bin_dir = Path(self.temp.name) / f"fake-bin-{exit_code}"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        script = bin_dir / "shellcheck"
+        body = f"#!/bin/sh\nprintf '%s\\n' {message!r} >&2\nexit {exit_code}\n" if message else f"#!/bin/sh\nexit {exit_code}\n"
+        script.write_text(body, encoding="utf-8")
+        script.chmod(0o755)
+        return bin_dir
 
     def assertRejected(self, message: str) -> None:
         errors = self.run_validation()
@@ -260,6 +271,17 @@ class PluginValidationTests(unittest.TestCase):
     def test_git_wrap_skill_must_link_language(self) -> None:
         self.replace_all(f"{SKILLS}/git-wrap/SKILL.md", "(../letsgo/references/language.md)", "(../letsgo/SKILL.md)")
         self.assertRejected("git-wrap: missing route ../letsgo/references/language.md")
+
+    def test_git_wrap_skill_must_link_orchestration_and_change_safety(self) -> None:
+        original = (self.fixture / SKILLS / "git-wrap/SKILL.md").read_text(encoding="utf-8")
+        try:
+            self.replace_all(f"{SKILLS}/git-wrap/SKILL.md", "(../letsgo/references/orchestration.md)", "(../letsgo/SKILL.md)")
+            self.assertRejected("git-wrap: missing route ../letsgo/references/orchestration.md")
+        finally:
+            (self.fixture / SKILLS / "git-wrap/SKILL.md").write_text(original, encoding="utf-8")
+
+        self.replace_all(f"{SKILLS}/git-wrap/SKILL.md", "(../letsgo/references/change-safety.md)", "(../letsgo/SKILL.md)")
+        self.assertRejected("git-wrap: missing route ../letsgo/references/change-safety.md")
 
     def test_git_wrap_skill_must_be_explicit(self) -> None:
         self.edit(f"{SKILLS}/git-wrap/SKILL.md", "disable-model-invocation: true\n", "")
@@ -541,34 +563,40 @@ class PluginValidationTests(unittest.TestCase):
         self.assertIn(f"orphan reference doc (unreachable from any SKILL.md): {SKILLS}/letsgo/references/island-a.md", errors)
         self.assertIn(f"orphan reference doc (unreachable from any SKILL.md): {SKILLS}/letsgo/references/island-b.md", errors)
 
-    def test_shellcheck_violation_in_scripts_is_rejected(self) -> None:
+    def test_shellcheck_violation_in_scripts_is_rejected_via_cli(self) -> None:
+        fake_bin = self.make_fake_shellcheck_dir(1, "scripts/bad.sh:2:6: note: Double quote [SC2086]")
         bad_script = self.fixture / "scripts" / "bad.sh"
         bad_script.write_text("#!/bin/sh\necho $1\n", encoding="utf-8")
-        errors = "\n".join(self.run_validation())
-        self.assertIn("shellcheck", errors)
-        self.assertIn("bad.sh", errors)
 
-    def test_missing_shellcheck_in_ci_is_rejected(self) -> None:
-        with mock.patch.dict(os.environ, {"CI": "true"}), mock.patch("shutil.which", return_value=None):
-            self.assertRejected("shellcheck")
+        stub_env = {"PATH": str(fake_bin)}
+        stub_res = self.run_cli_validate(env=stub_env)
+        self.assertNotEqual(stub_res.returncode, 0)
+        self.assertIn("shellcheck failed", stub_res.stdout)
+        self.assertIn("bad.sh", stub_res.stdout)
 
-    def test_missing_shellcheck_outside_ci_warns_without_failing(self) -> None:
-        env = os.environ.copy()
-        env.pop("CI", None)
-        stderr_buf = io.StringIO()
-        with (
-            mock.patch.dict(os.environ, env, clear=True),
-            mock.patch("shutil.which", return_value=None),
-            contextlib.redirect_stderr(stderr_buf),
-        ):
-            self.assertEqual(self.run_validation(), [])
-        self.assertIn("shellcheck", stderr_buf.getvalue())
+        if shutil.which("shellcheck"):
+            real_res = self.run_cli_validate()
+            self.assertNotEqual(real_res.returncode, 0)
+            self.assertIn("shellcheck failed", real_res.stdout)
+            self.assertIn("bad.sh", real_res.stdout)
 
-    def test_no_shell_scripts_skips_shellcheck_even_in_ci(self) -> None:
+    def test_missing_shellcheck_in_ci_is_rejected_via_cli(self) -> None:
+        res = self.run_cli_validate(env={"PATH": "", "CI": "true"})
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("shellcheck is not installed in CI", res.stdout)
+
+    def test_missing_shellcheck_outside_ci_warns_without_failing_via_cli(self) -> None:
+        res = self.run_cli_validate(env={"PATH": ""})
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(res.stdout.strip(), "VALIDATION_OK")
+        self.assertIn("shellcheck", res.stderr)
+
+    def test_no_shell_scripts_skips_shellcheck_even_in_ci_via_cli(self) -> None:
         for script in (self.fixture / "scripts").glob("*.sh"):
             script.unlink()
-        with mock.patch.dict(os.environ, {"CI": "true"}), mock.patch("shutil.which", return_value=None):
-            self.assertEqual(self.run_validation(), [])
+        res = self.run_cli_validate(env={"PATH": "", "CI": "true"})
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(res.stdout.strip(), "VALIDATION_OK")
 
 
 class SimpleYamlParserTests(unittest.TestCase):

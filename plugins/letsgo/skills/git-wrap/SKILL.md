@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # letsgo: git wrap
 
-遵守[语言约定](../letsgo/references/language.md)与[变更安全](../letsgo/references/change-safety.md)；其他规则按[letsgo 规则入口](../letsgo/SKILL.md)命中时读取。
+遵守[语言约定](../letsgo/references/language.md)、[变更安全](../letsgo/references/change-safety.md)与[实施形态与极简提示词](../letsgo/references/orchestration.md)；其他规则按[letsgo 规则入口](../letsgo/SKILL.md)命中时读取。
 
 对任务涉及的所有 Git 仓库执行终局收尾：完成安全检查与英文提交，安全合并并推送至源分支，评估并清理已合入的工作树与临时分支。
 
@@ -43,7 +43,7 @@ disable-model-invocation: true
 - **工作树或任务临时分支**：
   - 若源分支已在主检出目录被检出：先确认主检出目录无冲突脏改动（有阻碍合并的无关未提交改动时停下报告，不覆盖既有工作区内容），再通过主检出目录（`git -C <主检出目录>`）将任务分支合并进源分支并推送源分支。
   - 若源分支未被其他工作树检出：在主检出目录或当前目录切换至源分支合并并推送（若源分支已在其他非主工作树检出，先核查该工作树是否干净并避免状态冲突）。
-- **合并输出降噪**：大规模合并或合流多提交分支时使用 `git merge --no-stat`（按需辅以 `git diff --shortstat` 查看摘要）降低输出噪声。
+- **合并输出降噪**：大规模合并或合流多提交分支时，遵循 `orchestration.md` 第 4 节的合并与 `git` 输出降噪约定。
 - **停止保护**：遇到合并冲突（先用 `git merge --abort` 中止未完成的冲突合并以保留干净现场）、远程分支受保护要求 PR 或推送被拒时，保留现场停下报告，严禁 `--force` 强制推送。推送触发 CI 时不等待轮询，在报告中注明。
 
 ## 5. 清理评估与收尾报告

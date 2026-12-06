@@ -15,7 +15,7 @@ plugins/letsgo/
     │   └── references/         基础、共用、领域路线与用户级规则
     │       ├── advance/        供 hint-me 使用的推进核心与开工续接规范
     │       ├── routes/         按需求领域读取的工程交付与界面设计路线
-    │       ├── orchestration.md 供 letsgo（按需路由）、hint-me 与 try-swarm 共用的实施形态、原生 /swarm 协作约定与极简提示词规范
+    │       ├── orchestration.md 供 letsgo（按需路由）、hint-me、try-swarm 与 git-wrap 共用的实施形态、原生 /swarm 协作约定与极简提示词规范
     │       └── stepping/       步进专用规则
     ├── stepping-begin/         显式技能：建立步进会话（默认仅变动步骤，--full 含只读）
     ├── stepping-doit/
@@ -32,7 +32,7 @@ plugins/letsgo/
     └── tune-ai/                显式技能：基于配置与近期会话遥测的客户端只读体检与分级授权调优（含 scripts/tune_ai.py）
 ```
 
-- 一条规则只写在 `letsgo/references/` 的一个文件里，其他文件链接它；显式技能以 `../letsgo/references/...` 引用（`advance/` 与 `routes/` 供 `hint-me` 读取，`orchestration.md` 供 `letsgo`、`hint-me` 与 `try-swarm` 共用）。`SKILL.md` 保持简短。
+- 一条规则只写在 `letsgo/references/` 的一个文件里，其他文件链接它；显式技能以 `../letsgo/references/...` 引用（`advance/` 与 `routes/` 供 `hint-me` 读取，`orchestration.md` 供 `letsgo`、`hint-me`、`try-swarm` 与 `git-wrap` 共用）。`SKILL.md` 保持简短。
 - 不使用符号链接，也不包含任何多端历史清单（`.claude-plugin/`、`.codex-plugin/`、`.antigravity-plugin/`、`marketplace.json`）与 Codex `agents/openai.yaml`。
 
 ## 命名与调用

@@ -50,6 +50,11 @@ TRY_SWARM_ROUTES = (
     BASE_ROUTE,
     "../letsgo/references/orchestration.md",
 )
+GIT_WRAP_ROUTES = (
+    BASE_ROUTE,
+    "../letsgo/references/change-safety.md",
+    "../letsgo/references/orchestration.md",
+)
 STEPPING_ROUTES = (
     BASE_ROUTE,
     "../letsgo/references/stepping/workflow.md",
@@ -82,6 +87,7 @@ SKILL_ROUTE_MAP = {
     ),
     "hint-me": ADVANCE_ROUTES,
     "try-swarm": TRY_SWARM_ROUTES,
+    "git-wrap": GIT_WRAP_ROUTES,
     "stepping-begin": STEPPING_ROUTES,
     "stepping-doit": STEPPING_ROUTES,
     "stepping-finish": STEPPING_ROUTES,
