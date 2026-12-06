@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.27] - 2026-12-06
+
 ### 变更
 
 - **强化原生 `/swarm` 与多智能体协同约定**（`plugins/letsgo/skills/letsgo/references/orchestration.md` 第 4 节）：

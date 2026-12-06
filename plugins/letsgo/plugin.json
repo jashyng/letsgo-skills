@@ -1,7 +1,7 @@
 {
   "name": "letsgo",
   "displayName": "letsgo",
-  "version": "0.0.26",
+  "version": "0.0.27",
   "description": "面向 Antigravity 的个人工作流与基础规则插件：步进指导（stepping）、笔记生成（take notes）、CAD 算量（cad qto）、提示推进（guide me）、测试验收（prove it）、多智能体协同（try swarm）、Git 收尾（git wrap）、上下文查看（context viewer）、脚本实现（script it）、插件速览（help）、客户端调优（tune ai）与隐式基础规则技能 letsgo。",
   "author": {
     "name": "Jashon Yang",
