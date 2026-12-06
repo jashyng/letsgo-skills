@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### 变更
+
+- **强化原生 `/swarm` 与多智能体协同约定**（`plugins/letsgo/skills/letsgo/references/orchestration.md` 第 4 节）：
+  - **隔离工作区前端依赖同步**：`写边界隔离与主智能体汇总` 补充使用 `workspace: "share"` 派发前端任务时 `brief` 默认首步执行 `pnpm install --frozen-lockfile --offline`，合并回主工作区后若锁文件或离线包有变动则同步刷新主工作区依赖；
+  - **进度播报后保持回合延续**：`防 [stall] 误报` 补充 worker 发送 `[progress]` 后继续等待当前命令或阶段完成并汇报 `[done]`／`[blocked]` 再挂起，不在进度播报后提前结束回合；
+  - **非交互静默合并**：`合并与 git 输出降噪` 将 `git merge --no-stat` 升级为 `git merge --no-stat --no-edit`（`git-wrap` 已引用该节约定）；
+  - **同提交免双跑重型 E2E**：主工作区专项验证 worker 已在同一提交 SHA 跑通完整 E2E 且后续无代码改动时，中间阶段直接复用该结果，仅在最终合流或修复提交上由独立 verifier 跑终验 E2E；
+  - **低配额切换由协调者统一决策**：worker 收到未归零的低配额提示时保持当前模型继续推进，确需切模型或跨厂商切换由协调者统一通过 `swarm(action="model")` 评估执行，避免盲切触发第三方配额上限。
+
 ## [0.0.26] - 2026-12-06
 
 ### 变更
