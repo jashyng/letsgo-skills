@@ -22,7 +22,7 @@ for arg in "$@"; do
   esac
 done
 
-REPO_ROOT=${LETSGO_REPO_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}
+REPO_ROOT=${LETSGO_REPO_ROOT:-$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)}
 MANIFEST="$REPO_ROOT/plugins/letsgo/plugin.json"
 VERSION=$(python3 -B -c 'import json, sys; from pathlib import Path; print(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")).get("version", ""))' "$MANIFEST")
 

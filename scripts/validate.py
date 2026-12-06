@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -620,9 +621,49 @@ def _run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
         return None
 
 
+def _is_ci_env() -> bool:
+    return os.environ.get("CI", "").strip().lower() not in {"", "0", "false"}
+
+
+def check_shell_scripts(errors: list[str], root: Path = ROOT) -> None:
+    """Validate scripts/*.sh with shellcheck; require shellcheck in CI."""
+    scripts_dir = root / "scripts"
+    shell_scripts = sorted(scripts_dir.glob("*.sh")) if scripts_dir.is_dir() else []
+    if not shell_scripts:
+        return
+    shellcheck_bin = shutil.which("shellcheck")
+    if not shellcheck_bin:
+        if _is_ci_env():
+            errors.append("shellcheck is not installed in CI (required to lint scripts/*.sh)")
+        else:
+            print(
+                "[WARN] shellcheck not found on PATH; skipping scripts/*.sh check.",
+                file=sys.stderr,
+            )
+        return
+    rel_scripts = [str(path.relative_to(root)) for path in shell_scripts]
+    try:
+        res = subprocess.run(
+            [shellcheck_bin, *rel_scripts],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        errors.append(f"failed to run shellcheck: {exc}")
+        return
+    if res.returncode != 0:
+        detail = "\n".join(part.strip() for part in (res.stderr, res.stdout) if part and part.strip())
+        if detail:
+            errors.append(f"shellcheck failed:\n{detail}")
+        else:
+            errors.append(f"shellcheck failed with exit code {res.returncode}")
+
+
 def check_git_hooks_warning(root: Path = ROOT) -> str | None:
     """Warn in non-CI Git work trees when .githooks exists but core.hooksPath is not '.githooks'."""
-    if os.environ.get("CI") or not (root / ".githooks").is_dir():
+    if _is_ci_env() or not (root / ".githooks").is_dir():
         return None
     worktree_res = _run_git(root, "rev-parse", "--is-inside-work-tree")
     if worktree_res is None or worktree_res.returncode != 0 or worktree_res.stdout.strip() != "true":
@@ -646,6 +687,7 @@ def validate_repo(root: Path = ROOT) -> list[str]:
     check_private_payload(errors, root)
     check_governance_docs(errors, root)
     check_repo_docs(errors, root)
+    check_shell_scripts(errors, root)
     return errors
 
 

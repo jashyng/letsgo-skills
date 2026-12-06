@@ -19,6 +19,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Ensure shellcheck and lint shell scripts
+        run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y shellcheck
+          fi
+          shellcheck --version
+          shellcheck scripts/*.sh
+
       - name: Run plugin and repo validation
         run: python3 scripts/validate.py
 

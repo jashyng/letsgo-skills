@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -10,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -536,6 +540,35 @@ class PluginValidationTests(unittest.TestCase):
         errors = "\n".join(self.run_validation())
         self.assertIn(f"orphan reference doc (unreachable from any SKILL.md): {SKILLS}/letsgo/references/island-a.md", errors)
         self.assertIn(f"orphan reference doc (unreachable from any SKILL.md): {SKILLS}/letsgo/references/island-b.md", errors)
+
+    def test_shellcheck_violation_in_scripts_is_rejected(self) -> None:
+        bad_script = self.fixture / "scripts" / "bad.sh"
+        bad_script.write_text("#!/bin/sh\necho $1\n", encoding="utf-8")
+        errors = "\n".join(self.run_validation())
+        self.assertIn("shellcheck", errors)
+        self.assertIn("bad.sh", errors)
+
+    def test_missing_shellcheck_in_ci_is_rejected(self) -> None:
+        with mock.patch.dict(os.environ, {"CI": "true"}), mock.patch("shutil.which", return_value=None):
+            self.assertRejected("shellcheck")
+
+    def test_missing_shellcheck_outside_ci_warns_without_failing(self) -> None:
+        env = os.environ.copy()
+        env.pop("CI", None)
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch("shutil.which", return_value=None),
+            contextlib.redirect_stderr(stderr_buf),
+        ):
+            self.assertEqual(self.run_validation(), [])
+        self.assertIn("shellcheck", stderr_buf.getvalue())
+
+    def test_no_shell_scripts_skips_shellcheck_even_in_ci(self) -> None:
+        for script in (self.fixture / "scripts").glob("*.sh"):
+            script.unlink()
+        with mock.patch.dict(os.environ, {"CI": "true"}), mock.patch("shutil.which", return_value=None):
+            self.assertEqual(self.run_validation(), [])
 
 
 class SimpleYamlParserTests(unittest.TestCase):
