@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 变更
+
+- **加固原生 `/swarm` 编排护栏与复审轻量化**（`plugins/letsgo/skills/letsgo/references/orchestration.md` 第 4 节）：
+  - **模型锁定写入初始 `brief`**：要求 coordinator 在派发每个 worker 的初始 `brief` 中直接写明保持当前分配模型直至 coordinator 通知切换，消除全新 worker 未读取协作规范导致误切第三方配额的问题；
+  - **停滞自诊与推送保护**：补充 coordinator 排查停滞 worker 时先核对 `last_read_seq` 与看板最新 `@` 序号（失活或 `model not found` 直接 `kill` 重建），并对提交/构建中静默成员先用 `ps` 确认无活跃 `.githooks/pre-push` 或编译子进程后再催促；
+  - **复审分级降耗**：保留 R1 全量双轴独立评审，R2 及后续少量定点修复（2～6 处）由 verifier 直接核验增量 diff，不再重复拉起成对新 swarm worker。
+
 ## [0.0.27] - 2026-12-06
 
 ### 变更
