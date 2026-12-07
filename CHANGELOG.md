@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.28] - 2026-12-08
+
 ### 变更
 
 - **加固原生 `/swarm` 编排护栏与复审轻量化**（`plugins/letsgo/skills/letsgo/references/orchestration.md` 第 4 节）：
