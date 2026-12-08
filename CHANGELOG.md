@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.31] - 2026-12-09
+
 ### 变更
 
 - **补充原生 `/swarm` 多端隔离选型与外部依赖锁漂移前置核查约定**（`plugins/letsgo/skills/letsgo/references/orchestration.md` 第 4 节）：
