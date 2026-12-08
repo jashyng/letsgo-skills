@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.30] - 2026-12-08
+
 ### 变更
 
 - **精炼原生 `/swarm` 浏览器验收分工、同 diff 轻量化复验与防误唤醒／停滞规则**（`orchestration.md`、`browser.md`、`advance/kickoff.md`）：
