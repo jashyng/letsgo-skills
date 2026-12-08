@@ -36,7 +36,7 @@ Antigravity 原生 `/swarm` 与同类多代理／任务图编排器（如 `imple
 
 启用原生 `/swarm` 或多智能体协同后，除严禁触发第三方插件自定义子智能体（防 4× 扣费）外，统一遵守以下约定：
 
-- **写边界隔离与主智能体汇总**：不同智能体不得同时修改同一批文件（多人并行写仓时按目录／模块或 `workspace: "share"` / `"branch"` 隔离），由主智能体或指定负责人集成汇总并验证后再交付；使用 `workspace: "share"` 派发需独立依赖目录的前端任务时，按目标仓环境在 `brief` 首步先就绪依赖（如使用 `pnpm` 锁文件与离线包时默认执行 `pnpm install --frozen-lockfile --offline`），合并回主工作区后若锁文件或离线包有变动，同步刷新主工作区依赖。
+- **写边界隔离与主智能体汇总**：不同智能体不得同时修改同一批文件（多人并行写仓时按目录／模块或 `workspace: "share"` / `"branch"` 隔离；多端目录天然零交集时优先评估 `workspace: "inherit"`），由主智能体或指定负责人集成汇总并验证后再交付；启用 `workspace: "share"` 前先核实主工作区无未提交的外部依赖锁（如 `hiweb.lock.json` 等）漂移以免子工作区门禁阻断，派发需独立依赖目录的前端任务时按目标仓环境在 `brief` 首步先就绪依赖（如使用 `pnpm` 锁文件与离线包时默认执行 `pnpm install --frozen-lockfile --offline`），合并回主工作区后若锁文件或离线包有变动，同步刷新主工作区依赖。
 - **共享契约底座预登记或分模块拆分防并行冲突**：多 worker 并行改动会命中同一契约清单、路由注册表或共享入口时，先预登记底座骨架或按业务模块拆为独立子文件（由入口汇总），确认无文件交集后再并行派单。
 - **防 `[stall]` 误报与 `[progress]` 续行**：worker 发起预计 >1 分钟的后台长任务（如编译、测试、`gh run watch` 等）前及长耗时多阶段推进中途，先在共享消息板发一条不含 `@` 的 `[progress]` 状态备忘（说明当前阶段与执行中的任务，防止 `monitor` 误报停滞并避免误唤醒等待成员），并在发送后保持当前回合推进、等待当前命令或阶段完成并汇报 `[done]`／`[blocked]` 后再挂起；coordinator 发起人工确认（如 `ask_question`）前同样先在看板发一条不含 `@` 的 `[progress]` 备忘说明正等待人工输入，防止 `monitor` 误报 `[stall]`；coordinator 收到 `monitor` 的 `[stall]` 通知或怀疑 worker 卡住时，先核对目标 worker 的 `last_read_seq` 与看板最新 `@` 序号（若新 `@` 未读且状态未推进，或日志出现 `model not found`，直接 `kill` 并重建替换）；对处于提交或构建阶段的静默 worker，先用 `ps` 确认无活跃 `.githooks/pre-push` 或编译子进程后再催促。
 - **禁止 worker 内套娃调用其他编排器**：各 worker 只调用单任务粒度能力（如 `/implement`、`/tdd`），严禁在 worker 内套娃调用 `implement-spec`、`run_workflow` 或其他多代理／任务图编排器。

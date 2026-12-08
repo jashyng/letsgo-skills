@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### 变更
+
+- **补充原生 `/swarm` 多端隔离选型与外部依赖锁漂移前置核查约定**（`plugins/letsgo/skills/letsgo/references/orchestration.md` 第 4 节）：
+  - 在「写边界隔离与主智能体汇总」补充多端目录天然零交集时优先评估 `workspace: "inherit"`；
+  - 要求启用 `workspace: "share"` 前先核实主工作区无未提交的外部依赖锁（如 `hiweb.lock.json` 等）漂移，防止子工作区门禁阻断。
+
 ## [0.0.30] - 2026-12-08
 
 ### 变更
