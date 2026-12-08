@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 变更
+
+- **精炼原生 `/swarm` 浏览器验收分工、同 diff 轻量化复验与防误唤醒／停滞规则**（`orchestration.md`、`browser.md`、`advance/kickoff.md`）：
+  - **内置浏览器验收归 `coordinator` 与 `browser` 沙箱取证指引**：在 `orchestration.md` 第 4 节明确 `swarm_worker` 不含 `invoke_subagent` 与内置浏览器工具，凡需调用内置 `browser` 子智能体并核验 `BROWSER_HOST_FACTS` 的验收由 `coordinator` 亲自委派（`Model: "flash"`，按需指派运维 worker 启停本机服务），`verifier` 专注静态双轴审查、定向测试与门禁复验；在 `browser.md` 补充样式布局核验优先检查 DOM 属性、边界矩形、已加载样式表与截图，避免依赖可能被沙箱禁用的页面脚本求值（如 `page.evaluate`）；
+  - **同 diff 免重复重型门禁与 E2E**：将 `orchestration.md` 第 4 节原“同提交免双跑重型 E2E”共置扩展为同未改工作树／同提交 SHA 已全绿通过完整检查构建或完整 E2E 时中间阶段直接复用，`verifier` R1／R2 复验优先跑定向增量测试（含异步敏感用例重复跑测）与静态类型检查，全量重型构建／检查与终验 E2E 收口至最终 `git push` 的 `pre-push` 门禁或终验合流／修复提交；
+  - **防误唤醒、人工等待防 `[stall]` 与测试账号实时核验**：在 `orchestration.md` 第 4 节补充 worker 仅句首 `@` 下一立刻行动角色（正文直写角色名不加 `@`），以及 `coordinator` 发起人工确认（如 `ask_question`）前先发不含 `@` 的 `[progress]` 备忘防 `monitor` 误报 `[stall]`；在 `advance/kickoff.md` 补充涉及本机真浏览器登录验收时交接前实时核实测试账号可用态（未锁定且已完成首次强制改密）并在开工清单如实注明。
+
 ## [0.0.29] - 2026-12-08
 
 ### 修复
