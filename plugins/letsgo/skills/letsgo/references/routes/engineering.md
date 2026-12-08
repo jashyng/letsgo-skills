@@ -19,7 +19,7 @@
 
 当宿主已安装启用 `mattpocock-skills` 且需求适配时按阶段映射选用（推进与门禁仍遵循[推进核心规范](../advance/core.md)）：
 
-- **前置排查与实读**：先实读已载入的 `ask-matt/SKILL.md` 及拟用下游技能的 `SKILL.md` 核实职责与 `disable-model-invocation` 标记；若未生效，按[推进核心规范](../advance/core.md)与[临时能力按需启停](../temp-capabilities.md)排查本机 `~/.gemini/config/plugins/mattpocock-skills/` 是否已安装但禁用（纯技能直接按路径直读免改全局开关），确未安装时注明技能名与来源 `https://github.com/mattpocock/skills`。
+- **前置排查与实读**：核实阶段入口时按[推进核心规范](../advance/core.md#2-低耗筛选与缺失排查)第 2 节轻量排查 `~/.gemini/config/plugins/mattpocock-skills/skills/`，直接按路径只读 `ask-matt/SKILL.md` 与拟用下游 `SKILL.md` 核实职责及 `disable-model-invocation` 标记；若处于禁用状态，按[临时能力按需启停](../temp-capabilities.md)直接按路径直读免改全局开关；确未安装时注明技能名与来源 `https://github.com/mattpocock/skills`。
 - **常用阶段映射**：
   - 澄清建档：`/grill-with-docs`（无仓库用 `/grill-me`）、`/research`、`/wayfinder`（超大型模糊绿地探索）、`/triage`（原始外部缺陷整理）
   - 方案与拆单：`/prototype`、`/to-spec` → `/to-tickets`

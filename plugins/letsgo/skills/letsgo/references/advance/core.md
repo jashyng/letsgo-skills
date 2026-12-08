@@ -13,15 +13,18 @@
    - 上下文明确表达“用 X 来做”的指定（仅提及或讨论某能力不算指定）；
    - 默认取“全部能力”。
 2. **基础与范围外能力**：读写文件、终端、搜索等基础内置工具始终可用；范围外已生效的 skill、MCP 或插件明显更适合时直接推荐，并在选项理由中加注`（范围外）`。
-3. **`swarm` 消歧与剔除清单**：
-   - 参数、上下文或能力范围中的 `swarm` 或 `/swarm` 一律指 Antigravity 原生 `/swarm`；能力筛选默认排除 `letsgo:try-swarm`（仅当用户明确点名 `try-swarm` 时例外），确需重型并发时直接推荐原生 `/swarm`。
-   - 回复提示与新会话提示词只写目标原生能力或精炼自然语言指令，剔除 `letsgo:stepping-begin`、`letsgo:stepping-doit`、`letsgo:stepping-finish`（及默认排除的 `letsgo:try-swarm`）；`/letsgo:guide-me` 只在[开工与续接规范](kickoff.md#3-续接与交接)判定新会话仍需多轮交互时附在新会话提示词末尾。
+3. **命令消歧与剔除清单**：
+   - **并发命令消歧**：参数、上下文或能力范围中的 `swarm` 或 `/swarm` 一律指 Antigravity 原生 `/swarm`；能力筛选默认排除 `letsgo:try-swarm`（仅当用户明确点名 `try-swarm` 时例外），确需重型并发时直接推荐原生 `/swarm`。
+   - **访谈命令消歧**：身处代码仓库目录且本机已安装 `mattpocock-skills`（即使因 `disable-model-invocation: true` 未出现在注入的 `<skills>` 列表中）时，需要设计问答收敛的起步提示或回复提示**必须优先推荐插件 `/grill-with-docs`（标 `💡引导`）**，严禁因宿主内置 `<slash_commands>` 存在 `/grill-me` 而误降级（仅当无代码仓库目录时才选用 `/grill-me`）。
+   - **提示词剔除清单**：回复提示与新会话提示词只写目标原生能力或精炼自然语言指令，剔除 `letsgo:stepping-begin`、`letsgo:stepping-doit`、`letsgo:stepping-finish`（及默认排除的 `letsgo:try-swarm`）；`/letsgo:guide-me` 只在[开工与续接规范](kickoff.md#3-续接与交接)判定新会话仍需多轮交互时附在新会话提示词末尾。
 4. **指定能力不适配纠偏**：用户指定的能力明显不适合当前需求时，在回复提示中给出“改用推荐能力 ⭐／坚持原指定”两条选项并附半句原因。
 
 ## 2. 低耗筛选与缺失排查
 
 1. **现场复用**：仅基于当前会话实时上下文判断，同会话已评估结论直接复用，不创建持久化能力索引文件。
-2. **按需深读**：优先按已载入能力的名称与描述判断；仅当提示词要写出具体参数、或能力职责与触发方式存疑时，才实读 `SKILL.md` 或 MCP Schema（单轮一般不超过 3 个）。
+2. **按需深读与隐身排查**：
+   - 优先按已载入能力的名称与描述判断；仅当提示词要写出具体参数、或能力职责与触发方式存疑时，才实读 `SKILL.md` 或 MCP Schema（单轮一般不超过 3 个）。
+   - **显式技能隐身护栏**：Antigravity 宿主不会将标注 `disable-model-invocation: true` 的 `仅显式` 插件技能（如 `mattpocock-skills` 的 `/grill-with-docs`、`/ask-matt`、`/to-spec`、`/to-tickets`、`/implement`、`/handoff`、`/retro` 等）注入模型的 `<skills>` 列表；凡涉及插件显式入口推荐或职责核实时，**禁止仅因 `<skills>` 列表缺失就断定未安装或不可用**，应先轻量检查 `~/.gemini/config/plugins/<插件>/skills/` 实际目录与对应 `SKILL.md` 再输出提示词。
 3. **缺失或未生效排查**：当前能力均不足以完成目标，或指定能力未生效且无可靠替代时：
    - 先按[临时能力按需启停](../temp-capabilities.md)排查本机已安装但禁用的插件与 MCP；
    - 确未安装时优先用 `search_marketplace` 检索并按其规范推荐插件卡片，必要时用 `search_web`；

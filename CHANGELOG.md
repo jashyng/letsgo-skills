@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 修复
+
+- **补齐显式插件技能隐身排查与 `/grill-with-docs` 消歧规则**（`advance/core.md`、`routes/engineering.md`、`guide-me/SKILL.md`）：
+  - **命令消歧与显式技能隐身护栏**（`plugins/letsgo/skills/letsgo/references/advance/core.md` 第 1.3、2.2 节）：新增访谈命令消歧规则，身处代码仓库目录且本机已安装 `mattpocock-skills` 时优先推荐 `/grill-with-docs`（标 `💡引导`），禁止因宿主内置 `/grill-me` 误降级；补充 Antigravity 宿主下 `disable-model-invocation: true` 的 `仅显式` 技能不出现在 `<skills>` 列表的排查护栏，要求先轻量检查 `~/.gemini/config/plugins/<插件>/skills/` 实际目录与 `SKILL.md` 再判定可用性；
+  - **修正 `ask-matt` 前置排查表述**（`plugins/letsgo/skills/letsgo/references/routes/engineering.md`）：移除“先实读已载入的 `ask-matt/SKILL.md`”矛盾措辞，改为引用 `advance/core.md` 第 2 节直接按路径只读核实；
+  - **明确起步提示核实豁免**（`plugins/letsgo/skills/guide-me/SKILL.md`）：将第 1 步界定为不读业务代码、不做业务查证、不出方案，并允许按 `core.md` 轻量核实已装插件目录中隐藏的 `仅显式` 技能入口。
+
 ## [0.0.28] - 2026-12-08
 
 ### 变更
