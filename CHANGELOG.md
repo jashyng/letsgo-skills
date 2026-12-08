@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.29] - 2026-12-08
+
 ### 修复
 
 - **补齐显式插件技能隐身排查与 `/grill-with-docs` 消歧规则**（`advance/core.md`、`routes/engineering.md`、`guide-me/SKILL.md`）：
