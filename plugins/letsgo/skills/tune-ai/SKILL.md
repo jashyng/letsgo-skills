@@ -1,7 +1,7 @@
 ---
 name: "letsgo:tune-ai"
-description: 仅在显式调用时，按近期本地会话遥测与配置扫描对 Antigravity 客户端执行只读体检、风险巡检与分级授权调优（默认仅全局，可加 --repo/--repos 纳入仓库 AI 规则层）。
-argument-hint: "[--days <N>] [--repo [<路径>...]]"
+description: 仅在显式调用时，覆盖客户端运行面、全局规则面与仓库规则面（默认含当前项目仓库，支持 --repo 追加与 --no-repo 跳过）执行只读体检与分级授权调优。
+argument-hint: "[--days <N>] [--repo [<路径>...]] [--no-repo]"
 disable-model-invocation: true
 ---
 
@@ -9,35 +9,42 @@ disable-model-invocation: true
 
 遵守[语言约定](../letsgo/references/language.md)、[临时能力按需启停](../letsgo/references/temp-capabilities.md)、[变更安全](../letsgo/references/change-safety.md)、[文件位置](../letsgo/references/file-paths.md)与[私人资料与远程连接](../letsgo/references/personal-context.md)；其余规则按[letsgo 规则入口](../letsgo/SKILL.md)命中时读取。
 
-对长期使用的 Antigravity 客户端执行“先诊后治、分级授权”的只读体检与精准瘦身。**默认仅体检全局环境**；未显式传入 `--repo`/`--repos` 或自然语言点名仓库时，保持当前工作区仓库完全只读且不扫描。
+对 Antigravity 客户端执行“先诊后治、分级授权”的只读体检与精准调优。所有诊断围绕三大**调优面**组织：
+
+- **客户端运行面**：已装插件、全局独立技能（`~/.gemini/config/skills/`）、全局 MCP、`config.json` 权限配置、近期会话遥测、4× 配额风险与 `~/.gemini/antigravity` 本地存储。
+- **全局规则面**：`~/.gemini/GEMINI.md`、`~/.agents/rules/*.md`，以及私人资料迁出（`~/.agents/letsgo/personal/`）与 `Gemini 导出包` 滞后检查。
+- **仓库规则面**：目标 Git 仓库内的白名单 AI 规则与定制文件（`AGENTS.md`、`GEMINI.md`、`CLAUDE.md`、`.cursorrules`、`.windsurfrules`、`docs/agents/*.md`，及 `.agents/`、`.agent/`、`_agents/`、`_agent/` 下的 `rules`/`skills`/`hooks.json`/`agents`/`skills.json`/`plugins.json`）；业务源码、测试构建脚本、`GLOSSARY.md` 业务定义与业务 ADR 保持只读，原有工程门禁本意不变。
 
 ## 阶段 1：只读体检与方案编制
 
-**完成条件**：已运行扫描脚本、完成语义审计，输出 4 行健康仪表盘与 P0/P1/P2/保留项分级清单，并在未改动任何文件前停在编号授权门禁。
+**完成条件**：已运行扫描脚本、按三大调优面完成语义审计，输出范围行、4 行健康仪表盘与带调优面标签的 P0/P1/P2/保留清单，且在未写入任何文件前停在四档编号授权门禁。
 
 1. **解析范围参数**：
-   - 仅当传入 `--repo`/`--repos`（零参取当前工作区 Git 仓，支持多路径）或用户在自然语言明确指定优化当前仓库／特定仓库时，将其转换为脚本的 `--repo` 参数；未指定时绝不传递 `--repo`。
-   - 若指定统计天数或“最近 N 天”，透传 `--days <N>`（默认 30 天，不足 20 会话由脚本自动回溯最近 50 会话）。
-2. **采集确定性只读事实**：运行本技能目录下的 `scripts/tune_ai.py`，以实测输出为唯一数据来源，绝不自行估算或回显凭据值与对话正文：
+   - **默认范围**：覆盖`客户端运行面`、`全局规则面`与当前工作区所在 Git 仓库（含 worktree）的`仓库规则面`；若当前目录不在 Git 仓库内，安全退回仅扫前两面并在报告注明。
+   - **仓库追加与跳过**：用户传入 `--repo`/`--repos` 或点名额外仓库时，透传 `--repo <路径>...` 在当前仓基础上追加扫描；要求仅扫前两面或排除当前仓时透传 `--no-repo`（可与 `--repo <其他路径>` 组合）；统计窗口透传 `--days <N>`（默认 30 天，不足 20 会话自动回溯最近 50 会话）。
+   - **单面聚焦**：用户以自然语言聚焦某一个或两个调优面时，仍运行完整只读脚本以保留跨层标题去重与全局健康上下文，报告与执行清单仅聚焦所选调优面（其余面如存在 `P0` 阻断风险附 1 行提醒）。
+2. **采集确定性只读事实**：运行本技能目录下的 `scripts/tune_ai.py`，以脚本实测输出为唯一数据来源，且报告只展示键名与路径而不回显凭据值或对话正文：
    ```sh
    python3 -B "<本技能目录>/scripts/tune_ai.py" --json [参数]
    ```
-3. **语义审计与按需化设计**：
-   - 精读 `~/.gemini/GEMINI.md`（若存在）及显式纳入仓库的白名单 AI 规则文件，按三层漏斗设计重构：① 剔除模型默认具备的无操作废话与跨层重复；② 将长篇分支细则下沉至 `~/.agents/rules/<主题>.md`（或仓库内按需参考文档），顶层只留单行触发条件与纯路径指针（避开加载即展开的 `@[label](path)` 语法）；③ 低频多步操作建议迁为显式技能。
-   - 发现 `~/.gemini/GEMINI.md` 混入私人主机、SSH、域名或默认产出路径时，建议迁入 `~/.agents/letsgo/personal/`；若脚本提示 `geminiExportStale`，附 1 行重跑 `python3 scripts/export_gemini.py` 提醒。
-   - **盲区与阈值保护**：`opaque_runtime_review`（含 Hook／Sidecar 插件）交由用户核对去留，`zero_load_explicit`（零常驻纯显式插件）不纳入省流禁用；低频有载荷常驻项（`downgrade_to_temp`）优先建议降级为临时能力（`disable`），`letsgo` 核心豁免，健康禁用项默认静默保留。
-   - **敞口与白名单边界**：主动开启的高权限提速组合（`neutral_info`）仅作中性提示，仅在叠加风险放大器（`high_risk`）时列为待改项；对纳入的仓库只修改白名单 AI 规则与定制文件（`AGENTS.md`、`GEMINI.md`、`CLAUDE.md`、`.cursorrules`、`.windsurfrules`、`.agents/` 与 `docs/agents/*.md`），严禁修改业务源码、测试构建脚本、`GLOSSARY.md` 业务定义、业务 ADR 或削弱原有工程门禁本意。
-4. **输出分级报告并停在授权门禁**：
-   - **顶部 4 行健康仪表盘**：① 常驻载荷与 `20k` 规则预算占比；② 高频工作区与常用技能/MCP 画像；③ 首轮基线上下文、压缩率、缓存命中率与模型/配额状态；④ 本地存储占用。
-   - **分级清单（每条附实测数据证据）**：`P0 风险与 4× 扣费止损`、`P1 省流提速（转临时能力）`、`P2 规则按需化重构（含具体拆分映射）与存储瘦身`、`✅ 建议保持常驻与盲区核对项`。
-   - **编号授权门禁**：给出清晰编号选项（执行全部标准项 / 仅执行指定编号 / 仅看报告不改动）并停下等待用户明确授权。
+3. **分面语义审计与方案设计**：
+   - **`客户端运行面`**：`opaque_runtime_review`（含 Hook／Sidecar 插件）交由用户核对去留，`zero_load_explicit`（零常驻纯显式插件）保留不禁用；低频有载荷常驻项（`downgrade_to_temp`）建议降级为临时能力（`disable`），`letsgo` 核心豁免，健康禁用项静默保留；高权限提速组合（`neutral_info`）作中性提示，仅在叠加风险放大器（`high_risk`）时列为 `P0` 待改项；同时核查 `standaloneSkills`、失效 MCP、4× 自定义 `agents/` 调用与超 5 GB 存储。
+   - **`全局规则面`与`仓库规则面`**：精读 `~/.gemini/GEMINI.md` 与已纳入仓库的白名单 AI 文件，按三层漏斗设计重构——① 剔除模型默认具备的无操作废话与跨层重复（含仓库与全局的重复章节）；② 将长篇分支细则下沉至 `~/.agents/rules/<主题>.md`（或仓库内按需参考文档），顶层只留单行触发条件与纯路径指针（避免启动即展开的 `@[label](path)` 语法）；③ 低频多步操作建议迁为显式技能。发现 `GEMINI.md` 混入私人主机、SSH、域名或默认产出路径时建议迁入 `~/.agents/letsgo/personal/`；脚本提示 `geminiExportStale` 时附 1 行重跑 `python3 scripts/export_gemini.py` 提醒。
+4. **输出分级报告并停在四档授权门禁**：
+   - **范围行与 4 行健康仪表盘**：首行标明本次覆盖的调优面与纳入仓库（含非 Git 目录退回或被拒绝的家目录提示）；随后 4 行依次汇总① 常驻载荷与 `20k` 规则预算占比（含插件与独立技能）、② 统计窗口、高频工作区与常用技能/MCP 分布、③ 首轮基线上下文、压缩率、缓存命中率与模型/配额状态、④ 本地存储占用。
+   - **带调优面标签的分级清单（每条附实测数据证据）**：按 `P0 风险与 4× 扣费止损`、`P1 省流提速（转临时能力）`、`P2 规则按需化重构（含拆分映射）与存储瘦身`、`✅ 建议保持常驻与盲区核对项` 分组，每条冠以 `[客户端运行面]`、`[全局规则面]` 或 `[仓库规则面:<仓名>]`。
+   - **四档编号授权门禁**：停下等待用户选择后进入阶段 2：
+     1. 执行全部标准项（含所列仓库改动）
+     2. 仅执行全局标准项（`客户端运行面` + `全局规则面`，保持所有仓库只读）
+     3. 仅执行指定编号（可跨面自由点选）
+     4. 仅看报告不改动
 
 ## 阶段 2：按授权执行与备份验证
 
-**完成条件**：仅执行用户明确授权的项，受改动文件均已提前备份并通过可读性与结构核验，且重新运行只读脚本确认前后常驻载荷差值。
+**完成条件**：仅改动用户明确授权的调优面与条目，所有修改文件提前备份且校验完整，并以相同范围参数复跑只读脚本核对前后常驻载荷差值。
 
 1. **分级动作权限**：
-   - **标准授权可直接代执行**：`agy plugin disable/enable <目录名>`、`agy mcp disable/enable <名称>`、重构 `~/.gemini/GEMINI.md` 与 `~/.agents/rules/*.md`（及授权的仓库白名单 AI 文件）、无损压缩 `agy conversations compact`。
-   - **高危动作默认只输出命令，仅在用户点名二次确认后代执行**：`agy plugin uninstall`、`agy mcp remove`、`agy conversations clean`、修改 `config.json` 中全局权限或沙箱开关。
-2. **备份与原子替换**：按[变更安全](../letsgo/references/change-safety.md)，改写任何规则或配置文件前先将原文件备份至 `~/backups/tune-ai-<YYYYMMDD-HHMMSS>/`（权限 `0700`），写入后校验文件可读、相对路径与指针完整；失败立即用备份恢复并报告。
-3. **收尾复核**：重新执行 `python3 -B "<本技能目录>/scripts/tune_ai.py"` 对比优化前后常驻载荷差值，报告实际变更项、备份路径、需新开会话生效提醒与尚未执行的高危建议命令。
+   - **标准项可直接代执行**：`agy plugin disable/enable <目录名>`、`agy mcp disable/enable <名称>`、重构 `~/.gemini/GEMINI.md` 与 `~/.agents/rules/*.md`、按授权调整目标仓库白名单 AI 文件、无损压缩 `agy conversations compact`。
+   - **高危项默认只输出命令，经用户点名二次确认后代执行**：`agy plugin uninstall`、`agy mcp remove`、`agy conversations clean`、修改 `config.json` 中全局权限或沙箱开关。
+2. **备份与原子替换**：按[变更安全](../letsgo/references/change-safety.md)，改写任何文件前先将原文件按来源相对路径备份至 `~/backups/tune-ai-<YYYYMMDD-HHMMSS>/`（权限 `0700`），写入后校验文件可读、相对路径与指针完整；失败立即恢复备份并报告。
+3. **收尾复核**：以阶段 1 相同范围参数重新运行 `python3 -B "<本技能目录>/scripts/tune_ai.py"`，按调优面汇总实际变更项、优化前后常驻载荷差值、备份路径、需新开会话生效提醒与尚未执行的高危建议命令。

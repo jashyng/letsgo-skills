@@ -114,7 +114,23 @@ class TuneAiTests(unittest.TestCase):
         p.write_text(json.dumps({"mcpServers": servers}, indent=2), encoding="utf-8")
         os.chmod(p, mode)
 
-    def test_default_skips_current_repo_and_supports_repo_and_repos_aliases(self) -> None:
+    def _git(self, repo: Path, *args: str) -> None:
+        env = {
+            k: v for k, v in os.environ.items()
+            if k not in {
+                "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+                "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX",
+            }
+        }
+        subprocess.run(["git", "-C", str(repo), *args], check=True, env=env)
+
+    def _assert_recommendation_surfaces(self, res: dict) -> None:
+        for sec in ("p0", "p1", "p2", "keep"):
+            for item in res["recommendations"][sec]:
+                self.assertIn(item.get("surface"), {"client_runtime", "global_rules", "repo_rules"})
+                self.assertTrue(str(item.get("surfaceLabel", "")).startswith("["))
+
+    def test_default_includes_current_repo_subdir_and_aliases(self) -> None:
         self.gemini_md.write_text("# 全局规则\n\n## 重复章节\n\n内容。\n", encoding="utf-8")
         self._write_config({"plugins": {}, "sidecars": {}, "userSettings": {}})
         self._write_mcp({})
@@ -123,31 +139,37 @@ class TuneAiTests(unittest.TestCase):
         repo_b = self.root / "repo_b"
         for r in (repo_a, repo_b):
             r.mkdir()
-            subprocess.run(["git", "-C", str(r), "init", "-q"], check=True)
+            self._git(r, "init", "-q")
         (repo_a / "AGENTS.md").write_text(
             "## 重复章节\n\n[断链](missing.md)\n" + ("x" * 24500),
             encoding="utf-8",
         )
         (repo_a / ".agents" / "agents").mkdir(parents=True)
         (repo_a / ".agents" / "agents" / "expensive.md").write_text("---\nname: exp\n---\n", encoding="utf-8")
+        (repo_a / "_agents" / "rules").mkdir(parents=True)
+        (repo_a / "_agents" / "rules" / "style.md").write_text("# 仓库样式\n", encoding="utf-8")
+        (repo_a / "_agent" / "skills" / "local").mkdir(parents=True)
+        (repo_a / "_agent" / "skills" / "local" / "SKILL.md").write_text("---\nname: local\n---\n", encoding="utf-8")
         (repo_a / "src").mkdir()
         (repo_a / "src" / "app.py").write_text("SECRET_BUSINESS = 1\n", encoding="utf-8")
         (repo_a / "GLOSSARY.md").write_text("# 业务术语\n", encoding="utf-8")
         (repo_b / "GEMINI.md").write_text("# Repo B AI\n\n@[inline](sub.md)\n", encoding="utf-8")
 
         orig_cwd = Path.cwd()
-        os.chdir(repo_a)
+        os.chdir(repo_a / "src")
         try:
             default_res = tune_ai.run_scan(self._base_args())
-            self.assertFalse(default_res["scope"]["includeRepos"])
-            self.assertEqual(default_res["repos"], [])
-
-            cur_res = tune_ai.run_scan(self._base_args("--repo"))
-            self.assertTrue(cur_res["scope"]["includeRepos"])
-            self.assertEqual(len(cur_res["repos"]), 1)
-            ra = cur_res["repos"][0]
+            self.assertTrue(default_res["scope"]["includeRepos"])
+            self.assertTrue(default_res["scope"]["defaultRepoIncluded"])
+            self.assertFalse(default_res["scope"]["nonGitCwdSkipped"])
+            self.assertEqual(default_res["scope"]["surfaces"], ["客户端运行面", "全局规则面", "仓库规则面"])
+            self.assertEqual(len(default_res["repos"]), 1)
+            ra = default_res["repos"][0]
+            self.assertEqual(Path(ra["path"]), repo_a.resolve())
             rel_files = {f["relPath"] for f in ra["files"]}
             self.assertIn("AGENTS.md", rel_files)
+            self.assertIn("_agents/rules/style.md", rel_files)
+            self.assertIn("_agent/skills/local/SKILL.md", rel_files)
             self.assertNotIn("src/app.py", rel_files)
             self.assertNotIn("GLOSSARY.md", rel_files)
             agents_doc = next(f for f in ra["files"] if f["relPath"] == "AGENTS.md")
@@ -155,15 +177,102 @@ class TuneAiTests(unittest.TestCase):
             self.assertEqual(agents_doc["brokenLinks"], ["missing.md"])
             self.assertEqual(agents_doc["duplicateGlobalHeadings"], ["重复章节"])
             self.assertEqual(ra["customAgents"], [".agents/agents/expensive.md"])
-            self.assertTrue(any(item["kind"] == "repo_custom_agents" for item in cur_res["recommendations"]["p0"]))
+            self.assertTrue(any(item["kind"] == "repo_custom_agents" for item in default_res["recommendations"]["p0"]))
+            self._assert_recommendation_surfaces(default_res)
+            report_text = tune_ai.format_report(default_res)
+            self.assertIn("范围：客户端运行面 / 全局规则面 / 仓库规则面", report_text)
+            self.assertIn("[仓库规则面:repo_a]", report_text)
 
-            multi_res = tune_ai.run_scan(self._base_args("--repos", f"{repo_a},{repo_b}", "--repo", str(self.root / "missing")))
-            self.assertEqual(len(multi_res["repos"]), 3)
-            self.assertTrue(multi_res["repos"][0]["exists"])
-            self.assertTrue(multi_res["repos"][1]["exists"])
-            self.assertFalse(multi_res["repos"][2]["exists"])
+            # --repo / --repos 在默认当前仓基础上追加并归一化子目录去重
+            append_res = tune_ai.run_scan(
+                self._base_args("--repos", f"{repo_a / 'src'},{repo_b}", "--repo", str(self.root / "missing"))
+            )
+            self.assertEqual(len(append_res["repos"]), 3)
+            self.assertEqual(Path(append_res["repos"][0]["path"]), repo_a.resolve())
+            self.assertEqual(Path(append_res["repos"][1]["path"]), repo_b.resolve())
+            self.assertFalse(append_res["repos"][2]["exists"])
+
+            # --no-repo 跳过所有仓库；--no-repo + --repo 仅扫指定其他仓
+            no_repo_res = tune_ai.run_scan(self._base_args("--no-repo"))
+            self.assertFalse(no_repo_res["scope"]["includeRepos"])
+            self.assertTrue(no_repo_res["scope"]["noRepoFlag"])
+            self.assertEqual(no_repo_res["scope"]["surfaces"], ["客户端运行面", "全局规则面"])
+            self.assertEqual(no_repo_res["repos"], [])
+            self.assertIn("已按 --no-repo 跳过", tune_ai.format_report(no_repo_res))
+
+            only_b_res = tune_ai.run_scan(self._base_args("--no-repo", "--repo", str(repo_b)))
+            self.assertEqual([Path(r["path"]) for r in only_b_res["repos"]], [repo_b.resolve()])
+            self.assertFalse(only_b_res["scope"]["defaultRepoIncluded"])
         finally:
             os.chdir(orig_cwd)
+
+    def test_git_worktree_non_git_cwd_and_home_rejection(self) -> None:
+        self._write_config({"plugins": {}, "sidecars": {}, "userSettings": {}})
+        self._write_mcp({})
+
+        # 1. 非 Git 目录安全退回，且拒绝扫描家目录
+        non_git_dir = self.root / "plain_workspace"
+        non_git_dir.mkdir()
+        (non_git_dir / "AGENTS.md").write_text("# should not scan\n", encoding="utf-8")
+        (self.home / "AGENTS.md").write_text("# home should not scan\n", encoding="utf-8")
+
+        orig_cwd = Path.cwd()
+        os.chdir(non_git_dir)
+        try:
+            non_git_res = tune_ai.run_scan(self._base_args())
+            self.assertFalse(non_git_res["scope"]["includeRepos"])
+            self.assertTrue(non_git_res["scope"]["nonGitCwdSkipped"])
+            self.assertEqual(non_git_res["repos"], [])
+            self.assertIn("当前目录非 Git 仓库，未自动纳入仓库规则面", tune_ai.format_report(non_git_res))
+
+            home_res = tune_ai.run_scan(self._base_args("--no-repo", "--repo", str(self.home)))
+            self.assertEqual(len(home_res["repos"]), 1)
+            self.assertTrue(home_res["repos"][0]["rejected"])
+            self.assertFalse(home_res["repos"][0]["exists"])
+            self.assertTrue(
+                any(item["kind"] == "repo_rejected" and item["surface"] == "repo_rules" for item in home_res["recommendations"]["p2"])
+            )
+            self.assertFalse(any(item["kind"] == "repo_ai_audit" for item in home_res["recommendations"]["p2"]))
+            self.assertIn("(已拒绝)", tune_ai.format_report(home_res))
+        finally:
+            os.chdir(orig_cwd)
+
+        # 2. Git worktree 默认只定位当前 worktree，不越界到主仓
+        main_repo = self.root / "main_repo"
+        main_repo.mkdir()
+        self._git(main_repo, "init", "-q")
+        self._git(main_repo, "config", "user.email", "test@example.com")
+        self._git(main_repo, "config", "user.name", "Test")
+        (main_repo / "README.md").write_text("main\n", encoding="utf-8")
+        self._git(main_repo, "add", "README.md")
+        self._git(main_repo, "commit", "-q", "-m", "init")
+        (main_repo / "CLAUDE.md").write_text("# main only untracked\n", encoding="utf-8")
+
+        wt_repo = self.root / "wt_repo"
+        self._git(main_repo, "worktree", "add", "-q", str(wt_repo), "-b", "wt-branch")
+        (wt_repo / "AGENTS.md").write_text("# worktree only\n", encoding="utf-8")
+
+        os.chdir(wt_repo)
+        try:
+            wt_res = tune_ai.run_scan(self._base_args())
+            self.assertEqual([Path(r["path"]) for r in wt_res["repos"]], [wt_repo.resolve()])
+            wt_files = {f["relPath"] for f in wt_res["repos"][0]["files"]}
+            self.assertIn("AGENTS.md", wt_files)
+            self.assertNotIn("CLAUDE.md", wt_files)
+        finally:
+            os.chdir(orig_cwd)
+
+    def test_standalone_skills_belong_to_client_runtime_surface(self) -> None:
+        self._write_config({"plugins": {}, "sidecars": {}, "userSettings": {}})
+        self._write_mcp({})
+        _write_skill(self.config / "skills" / "solo-implicit" / "SKILL.md", "solo-implicit", "独立隐式描述")
+        _write_skill(self.config / "skills" / "solo-explicit" / "SKILL.md", "solo-explicit", "独立显式", explicit=True)
+
+        res = tune_ai.run_scan(self._base_args("--no-repo"))
+        self.assertNotIn("standaloneSkills", res["globalRules"])
+        self.assertEqual(len(res["standaloneSkills"]), 2)
+        self.assertEqual(res["residentLoad"]["standaloneImplicitSkillsCount"], 1)
+        self.assertGreater(res["residentLoad"]["standaloneImplicitDescBytes"], 0)
 
     def test_plugin_classification_and_blind_spot_protection(self) -> None:
         self._write_config({
@@ -220,7 +329,8 @@ class TuneAiTests(unittest.TestCase):
             self.now - 86400,
         )
 
-        res = tune_ai.run_scan(self._base_args())
+        res = tune_ai.run_scan(self._base_args("--no-repo"))
+        self._assert_recommendation_surfaces(res)
         by_dir = {p["dirName"]: p for p in res["plugins"]}
         self.assertEqual(by_dir["letsgo"]["classification"], "keep_core")
         self.assertEqual(by_dir["low-implicit"]["classification"], "downgrade_to_temp")
@@ -254,7 +364,7 @@ class TuneAiTests(unittest.TestCase):
 
         # First test TURBO alone without secrets or hooks -> neutral_info
         self._write_mcp({"clean-mcp": {"command": str(normal_bin), "disabled": False}}, mode=0o644)
-        neutral_res = tune_ai.run_scan(self._base_args())
+        neutral_res = tune_ai.run_scan(self._base_args("--no-repo"))
         self.assertEqual(neutral_res["riskAndHealth"]["securityExposure"]["level"], "neutral_info")
         self.assertFalse(neutral_res["mcpServers"][0]["wrapperBroadPerm"])
 
@@ -283,7 +393,8 @@ class TuneAiTests(unittest.TestCase):
         _write_db(self.app_data / "conversations" / "old-95d.db", mtime=old_ts)
         _write_transcript(self.app_data, "old-95d", [], old_ts)
 
-        res = tune_ai.run_scan(self._base_args())
+        res = tune_ai.run_scan(self._base_args("--no-repo"))
+        self._assert_recommendation_surfaces(res)
         by_mcp = {m["name"]: m for m in res["mcpServers"]}
         self.assertEqual(by_mcp["clean-mcp"]["classification"], "keep_active")
         self.assertEqual(by_mcp["secret-mcp"]["classification"], "downgrade_to_temp")
@@ -344,7 +455,11 @@ class TuneAiTests(unittest.TestCase):
         os.utime(p_idx, (self.now - 100, self.now - 100))
 
         with mock.patch.object(tune_ai, "STORAGE_BLOAT_THRESHOLD_BYTES", 100):
-            res = tune_ai.run_scan(self._base_args("--days", "30"))
+            res = tune_ai.run_scan(self._base_args("--no-repo", "--days", "30"))
+        self._assert_recommendation_surfaces(res)
+        report_text = tune_ai.format_report(res)
+        self.assertIn("[全局规则面]", report_text)
+        self.assertIn("[客户端运行面]", report_text)
 
         ew = res["telemetry"]["effectiveWindow"]
         self.assertTrue(ew["widenedToLatest"])

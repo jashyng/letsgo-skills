@@ -209,10 +209,38 @@ def _inspect_markdown_doc(path: Path, *, check_links_from: Path | None = None, c
     }
 
 
+def _read_skill_meta(skill_md: Path, fallback_name: str) -> tuple[str, bool, int]:
+    fm = parse_frontmatter(skill_md.read_text(encoding="utf-8", errors="replace"))
+    sname = str(fm.get("name") or fallback_name)
+    desc = str(fm.get("description") or "")
+    explicit_only = fm.get("disable-model-invocation") is True
+    desc_bytes = 0 if explicit_only else len(f"{sname} {desc}".encode("utf-8"))
+    return sname, explicit_only, desc_bytes
+
+
+def _scan_standalone_skills(config_dir: Path) -> list[dict[str, Any]]:
+    standalone_skills: list[dict[str, Any]] = []
+    skills_root = config_dir / "skills"
+    if not skills_root.is_dir():
+        return standalone_skills
+    for skill_dir in sorted(skills_root.iterdir()):
+        skill_md = skill_dir / "SKILL.md"
+        if not (skill_dir.is_dir() and skill_md.is_file()):
+            continue
+        sname, explicit_only, desc_bytes = _read_skill_meta(skill_md, skill_dir.name)
+        standalone_skills.append({
+            "dirName": skill_dir.name,
+            "name": sname,
+            "explicitOnly": explicit_only,
+            "implicitDescBytes": desc_bytes,
+            "resolvedPath": str(skill_md.resolve()),
+        })
+    return standalone_skills
+
+
 def _scan_global_rules(
     *,
     home: Path,
-    config_dir: Path,
     agents_dir: Path,
     gemini_md_path: Path,
     letsgo_plugin_mtime: float | None,
@@ -249,29 +277,6 @@ def _scan_global_rules(
                 "estTokens": toks,
             })
 
-    standalone_skills: list[dict[str, Any]] = []
-    skills_root = config_dir / "skills"
-    if skills_root.is_dir():
-        for skill_dir in sorted(skills_root.iterdir()):
-            if not skill_dir.is_dir():
-                continue
-            skill_md = skill_dir / "SKILL.md"
-            if not skill_md.is_file():
-                continue
-            text = skill_md.read_text(encoding="utf-8", errors="replace")
-            fm = parse_frontmatter(text)
-            sname = str(fm.get("name") or skill_dir.name)
-            desc = str(fm.get("description") or "")
-            explicit_only = fm.get("disable-model-invocation") is True
-            desc_bytes = 0 if explicit_only else len(f"{sname} {desc}".encode("utf-8"))
-            standalone_skills.append({
-                "dirName": skill_dir.name,
-                "name": sname,
-                "explicitOnly": explicit_only,
-                "implicitDescBytes": desc_bytes,
-                "resolvedPath": str(skill_md.resolve()),
-            })
-
     personal_dir = agents_dir / "letsgo" / "personal"
     personal_index = personal_dir / "index.md"
     personal_mtime: float | None = None
@@ -302,7 +307,6 @@ def _scan_global_rules(
             "totalBytes": agents_rules_bytes,
             "estTokens": agents_rules_tokens,
         },
-        "standaloneSkills": standalone_skills,
         "personalAndGeminiExport": {
             "personalIndexExists": personal_index.is_file(),
             "personalMtime": personal_mtime,
@@ -464,16 +468,13 @@ def _scan_plugins(config_dir: Path, app_data_dir: Path, cfg: dict[str, Any]) -> 
                 skill_md = skill_dir / "SKILL.md"
                 if not skill_md.is_file():
                     continue
-                text = skill_md.read_text(encoding="utf-8", errors="replace")
-                fm = parse_frontmatter(text)
-                sname = str(fm.get("name") or skill_dir.name)
-                desc = str(fm.get("description") or "")
+                sname, explicit_only, desc_bytes = _read_skill_meta(skill_md, skill_dir.name)
                 skill_paths[sname] = str(skill_md.resolve())
-                if fm.get("disable-model-invocation") is True:
+                if explicit_only:
                     explicit_skills.append(sname)
                 else:
                     implicit_skills.append(sname)
-                    implicit_desc_bytes += len(f"{sname} {desc}".encode("utf-8"))
+                    implicit_desc_bytes += desc_bytes
 
         rules_files: list[str] = []
         rules_bytes = 0
@@ -623,32 +624,92 @@ def _scan_global_mcps(config_dir: Path, app_data_dir: Path) -> tuple[list[dict[s
     return results, broad_perm, writable_perm
 
 
-def _resolve_repo_targets(raw_groups: list[list[str]] | None) -> tuple[bool, list[Path]]:
-    if raw_groups is None:
-        return False, []
-    candidates: list[Path] = []
-    seen: set[str] = set()
+def _detect_git_toplevel(path: Path) -> Path | None:
+    if not path.is_dir():
+        return None
+    env = {k: v for k, v in os.environ.items() if k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"}}
+    res = subprocess.run(["git", "-C", str(path), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False, env=env)
+    if res.returncode == 0 and res.stdout.strip():
+        return Path(res.stdout.strip()).resolve()
+    return None
 
-    def _add(p: Path) -> None:
+
+def _is_blocked_repo_root(path: Path, home: Path) -> bool:
+    return path == home or path == Path(path.anchor)
+
+
+def _resolve_repo_targets(
+    raw_groups: list[list[str]] | None,
+    *,
+    no_repo: bool,
+    home: Path,
+) -> dict[str, Any]:
+    cwd = Path.cwd().resolve()
+    current_repo_root = _detect_git_toplevel(cwd)
+    targets: list[Path] = []
+    seen_targets: set[str] = set()
+    rejected: list[dict[str, Any]] = []
+    seen_rejected: set[str] = set()
+    default_repo_included = False
+    non_git_cwd_skipped = False
+
+    def _add_target(p: Path) -> None:
         key = str(p)
-        if key not in seen:
-            seen.add(key)
-            candidates.append(p)
+        if key not in seen_targets:
+            seen_targets.add(key)
+            targets.append(p)
 
-    for group in raw_groups:
-        if not group:
-            cwd = Path.cwd().resolve()
-            res = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
-            root = Path(res.stdout.strip()).resolve() if res.returncode == 0 and res.stdout.strip() else cwd
-            _add(root)
-            continue
-        for token in group:
-            for part in token.split(","):
-                item = part.strip()
-                if not item:
-                    continue
-                _add(Path(item).expanduser().resolve())
-    return True, candidates
+    def _add_rejected(p: Path) -> None:
+        key = str(p)
+        if key not in seen_rejected:
+            seen_rejected.add(key)
+            rejected.append({
+                "path": key,
+                "displayPath": _display_path(p, home),
+                "exists": False,
+                "rejected": True,
+                "error": "拒绝将家目录或系统根目录作为仓库扫描",
+            })
+
+    if not no_repo:
+        if current_repo_root is not None and not _is_blocked_repo_root(current_repo_root, home):
+            _add_target(current_repo_root)
+            default_repo_included = True
+        else:
+            non_git_cwd_skipped = True
+
+    if raw_groups is not None:
+        for group in raw_groups:
+            if not group:
+                if current_repo_root is not None and not _is_blocked_repo_root(current_repo_root, home):
+                    _add_target(current_repo_root)
+                else:
+                    non_git_cwd_skipped = True
+                continue
+            for token in group:
+                for part in token.split(","):
+                    item = part.strip()
+                    if not item:
+                        continue
+                    resolved = Path(item).expanduser().resolve()
+                    if _is_blocked_repo_root(resolved, home):
+                        _add_rejected(resolved)
+                        continue
+                    if resolved.is_dir():
+                        git_root = _detect_git_toplevel(resolved)
+                        if git_root is not None and not _is_blocked_repo_root(git_root, home):
+                            resolved = git_root
+                    _add_target(resolved)
+
+    return {
+        "includeRepos": bool(targets or rejected),
+        "repoPaths": targets,
+        "rejectedRepos": rejected,
+        "defaultRepoIncluded": default_repo_included,
+        "currentRepoRoot": str(current_repo_root) if current_repo_root else None,
+        "nonGitCwdSkipped": non_git_cwd_skipped,
+        "noRepoFlag": no_repo,
+    }
 
 
 def _is_repo_ai_whitelist_file(rel_parts: tuple[str, ...]) -> str | None:
@@ -657,7 +718,7 @@ def _is_repo_ai_whitelist_file(rel_parts: tuple[str, ...]) -> str | None:
         return "rule_doc"
     if len(rel_parts) >= 3 and rel_parts[0] == "docs" and rel_parts[1] == "agents" and name.endswith(".md"):
         return "agent_doc"
-    if rel_parts[0] in {".agents", ".agent"} and len(rel_parts) >= 2:
+    if rel_parts[0] in {".agents", ".agent", "_agents", "_agent"} and len(rel_parts) >= 2:
         sub = rel_parts[1]
         if sub == "rules" and (name.endswith(".md") or name == "rules.json"):
             return "agents_rule"
@@ -706,37 +767,20 @@ def _scan_repos(repo_paths: list[Path], home: Path, global_headings: set[str]) -
                     hooks.extend(_parse_hooks_file(fpath))
                 if fpath.suffix == ".md" or fname in {".cursorrules", ".windsurfrules"}:
                     info = _inspect_markdown_doc(fpath, check_links_from=fpath.parent)
-                    dup_headings = [
-                        h["title"] for h in info.get("headings", [])
-                        if h["title"].strip().lower() in global_headings
-                    ]
-                    total_bytes += info["bytes"]
-                    total_tokens += info["estTokens"]
-                    ai_files.append({
-                        "relPath": rel_str,
-                        "kind": kind,
-                        "bytes": info["bytes"],
-                        "lines": info["lines"],
-                        "estTokens": info["estTokens"],
-                        "over24kbCap": info["over24kbCap"],
-                        "inlineIncludeCount": info["inlineIncludeCount"],
-                        "brokenLinks": info["brokenLinks"],
-                        "duplicateGlobalHeadings": dup_headings,
-                    })
+                    dup_headings = [h["title"] for h in info.get("headings", []) if h["title"].strip().lower() in global_headings]
+                    doc_entry = {
+                        "bytes": info["bytes"], "lines": info["lines"], "estTokens": info["estTokens"],
+                        "over24kbCap": info["over24kbCap"], "inlineIncludeCount": info["inlineIncludeCount"],
+                        "brokenLinks": info["brokenLinks"], "duplicateGlobalHeadings": dup_headings,
+                    }
                 else:
-                    size = fpath.stat().st_size
-                    total_bytes += size
-                    ai_files.append({
-                        "relPath": rel_str,
-                        "kind": kind,
-                        "bytes": size,
-                        "lines": 0,
-                        "estTokens": 0,
-                        "over24kbCap": False,
-                        "inlineIncludeCount": 0,
-                        "brokenLinks": [],
-                        "duplicateGlobalHeadings": [],
-                    })
+                    doc_entry = {
+                        "bytes": fpath.stat().st_size, "lines": 0, "estTokens": 0,
+                        "over24kbCap": False, "inlineIncludeCount": 0, "brokenLinks": [], "duplicateGlobalHeadings": [],
+                    }
+                total_bytes += doc_entry["bytes"]
+                total_tokens += doc_entry["estTokens"]
+                ai_files.append({"relPath": rel_str, "kind": kind, **doc_entry})
 
         results.append({
             "path": str(rpath),

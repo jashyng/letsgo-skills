@@ -224,7 +224,7 @@ def _audit_risk_and_health(
         if p["enabled"] and p["agents"]
     ]
     custom_agent_repos = [
-        {"path": r["displayPath"], "agents": r["customAgents"]}
+        {"path": r["displayPath"], "repoName": Path(r["path"]).name or r["displayPath"], "agents": r["customAgents"]}
         for r in repos
         if r.get("exists") and r.get("customAgents")
     ]
@@ -299,24 +299,32 @@ def _build_recommendations(
         p0.append({
             "kind": "plugin_custom_agents",
             "target": plg["dirName"],
+            "surface": "client_runtime",
+            "surfaceLabel": "[客户端运行面]",
             "summary": f"已启用插件 `{plg['dirName']}` 含自定义 agents（{len(plg['agents'])} 个），严禁委派以免触发 4× 配额扣费。",
         })
     for r in quota["customAgentRepos"]:
         p0.append({
             "kind": "repo_custom_agents",
             "target": r["path"],
+            "surface": "repo_rules",
+            "surfaceLabel": f"[仓库规则面:{r['repoName']}]",
             "summary": f"仓库 `{r['path']}` 含自定义 agents（{len(r['agents'])} 个），存在 4× 扣费风险。",
         })
     if quota["customSubagentCallsInHistory"] > 0:
         p0.append({
             "kind": "custom_subagent_history",
             "target": "transcripts",
+            "surface": "client_runtime",
+            "surfaceLabel": "[客户端运行面]",
             "summary": f"历史窗口发现 {quota['customSubagentCallsInHistory']} 次非内置子智能体调用（4× 扣费风险）。",
         })
     if sec["level"] == "high_risk":
         p0.append({
             "kind": "security_exposure_upgraded",
             "target": "config",
+            "surface": "client_runtime",
+            "surfaceLabel": "[客户端运行面]",
             "summary": "高权限提速配置叠加风险放大器：" + "；".join(sec["riskAmplifiers"]),
         })
     elif sec["turboComboActive"]:
@@ -324,6 +332,8 @@ def _build_recommendations(
             "kind": "turbo_combo_notice",
             "level": "neutral_info",
             "target": "userSettings",
+            "surface": "client_runtime",
+            "surfaceLabel": "[客户端运行面]",
             "summary": "已知提速配置组合敞口（中性提示，不默认改动）：" + ", ".join(sec["turboComboFlags"]),
         })
     for finding in sec["plaintextSecretFindings"]:
@@ -336,6 +346,8 @@ def _build_recommendations(
         p0.append({
             "kind": "mcp_secret_or_perm",
             "target": finding["mcp"],
+            "surface": "client_runtime",
+            "surfaceLabel": "[客户端运行面]",
             "summary": f"MCP `{finding['mcp']}` {' 且 '.join(parts)}。",
         })
     for m in global_mcps:
@@ -343,6 +355,8 @@ def _build_recommendations(
             p0.append({
                 "kind": "broken_enabled_mcp",
                 "target": m["name"],
+                "surface": "client_runtime",
+                "surfaceLabel": "[客户端运行面]",
                 "summary": f"已启用 MCP `{m['name']}` 指向的可执行路径无效，建议修复或 `agy mcp disable {m['name']}`。",
             })
 
@@ -352,45 +366,77 @@ def _build_recommendations(
             p1.append({
                 "kind": "plugin_disable",
                 "target": plg["dirName"],
+                "surface": "client_runtime",
+                "surfaceLabel": "[客户端运行面]",
                 "action": f"agy plugin disable {plg['dirName']}",
                 "evidence": f"近窗口使用 {plg['sessionsUsed']} 会话；常驻载荷：隐式技能 {len(plg['implicitSkills'])} 个（{plg['implicitDescBytes']}B）、规则 {plg['rulesBytes']}B、MCP工具 {plg['mcpToolCount']} 个。",
             })
         elif cls in ("keep_core", "keep_active"):
-            keep.append({"kind": "plugin", "target": plg["dirName"], "classification": cls, "sessionsUsed": plg["sessionsUsed"]})
+            keep.append({
+                "kind": "plugin",
+                "target": plg["dirName"],
+                "surface": "client_runtime",
+                "surfaceLabel": "[客户端运行面]",
+                "classification": cls,
+                "sessionsUsed": plg["sessionsUsed"],
+            })
         elif cls == "opaque_runtime_review":
             active_hooks_cnt = sum(1 for h in plg["hooks"] if h.get("enabled", True))
             total_hooks_cnt = len(plg["hooks"])
             keep.append({
                 "kind": "plugin_opaque_runtime",
                 "target": plg["dirName"],
+                "surface": "client_runtime",
+                "surfaceLabel": "[客户端运行面]",
                 "classification": cls,
                 "note": f"含运行态 Hook({active_hooks_cnt} 启用/{total_hooks_cnt} 定义) / Sidecar({len(plg['sidecars'])})，日志无法观测频次，人工核对去留。",
             })
         elif cls == "zero_load_explicit":
-            keep.append({"kind": "plugin_zero_load", "target": plg["dirName"], "classification": cls, "note": "纯显式插件，每轮常驻开销为 0。"})
+            keep.append({
+                "kind": "plugin_zero_load",
+                "target": plg["dirName"],
+                "surface": "client_runtime",
+                "surfaceLabel": "[客户端运行面]",
+                "classification": cls,
+                "note": "纯显式插件，每轮常驻开销为 0。",
+            })
 
     for m in global_mcps:
         if m["classification"] == "downgrade_to_temp":
             p1.append({
                 "kind": "mcp_disable",
                 "target": m["name"],
+                "surface": "client_runtime",
+                "surfaceLabel": "[客户端运行面]",
                 "action": f"agy mcp disable {m['name']}",
                 "evidence": f"近窗口调用 {m['sessionsUsed']} 会话 / {m['callCount']} 次，暴露工具 {m['toolCount']} 个。",
             })
         elif m["classification"] == "keep_active":
-            keep.append({"kind": "mcp", "target": m["name"], "classification": m["classification"], "sessionsUsed": m["sessionsUsed"], "callCount": m["callCount"]})
+            keep.append({
+                "kind": "mcp",
+                "target": m["name"],
+                "surface": "client_runtime",
+                "surfaceLabel": "[客户端运行面]",
+                "classification": m["classification"],
+                "sessionsUsed": m["sessionsUsed"],
+                "callCount": m["callCount"],
+            })
 
     gem = global_rules["geminiMd"]
     if gem["exists"] and (gem["bytes"] > 2000 or gem["inlineIncludeCount"] > 0 or gem["over24kbCap"] or gem["privateFactHints"]):
         p2.append({
             "kind": "gemini_md_refactor",
             "target": gem["path"],
+            "surface": "global_rules",
+            "surfaceLabel": "[全局规则面]",
             "summary": f"GEMINI.md 占 {gem['bytes']}B（约 {gem['estTokens']} tokens），内联展开 {gem['inlineIncludeCount']} 处，私人事实线索 {len(gem['privateFactHints'])} 处；建议语义精简并将细则下沉至 `~/.agents/rules/`。",
         })
     if global_rules["personalAndGeminiExport"]["geminiExportStale"]:
         p2.append({
             "kind": "gemini_export_stale",
             "target": "~/.agents/letsgo/generated/gemini/",
+            "surface": "global_rules",
+            "surfaceLabel": "[全局规则面]",
             "summary": "Gemini 导出包滞后于最新私人资料或插件版本，建议在开发副本执行 `python3 scripts/export_gemini.py`。",
         })
     if risk_health["storage"]["storageBloatWarning"]:
@@ -398,6 +444,8 @@ def _build_recommendations(
         p2.append({
             "kind": "storage_bloat",
             "target": risk_health["storage"]["appDataDir"],
+            "surface": "client_runtime",
+            "surfaceLabel": "[客户端运行面]",
             "summary": f"本地会话与脑图目录已占 {gb} GB（超 5 GB 阈值），可执行标准项 `agy conversations compact` 或按需高危项 `agy conversations clean`。",
         })
 
@@ -411,6 +459,8 @@ def _build_recommendations(
             p2.append({
                 "kind": "plugin_cleanup_candidate",
                 "target": plg["dirName"],
+                "surface": "client_runtime",
+                "surfaceLabel": "[客户端运行面]",
                 "summary": f"已禁用插件 `{plg['dirName']}`（{'、'.join(reasons) or '闲置'}），可按需卸载（高危）。",
             })
     for m in global_mcps:
@@ -423,15 +473,29 @@ def _build_recommendations(
             p2.append({
                 "kind": "mcp_cleanup_candidate",
                 "target": m["name"],
+                "surface": "client_runtime",
+                "surfaceLabel": "[客户端运行面]",
                 "summary": f"已禁用 MCP `{m['name']}`（{'、'.join(reasons) or '闲置'}），可按需移除（高危）。",
             })
 
     for r in repos:
+        if r.get("rejected"):
+            p2.append({
+                "kind": "repo_rejected",
+                "target": r["displayPath"],
+                "surface": "repo_rules",
+                "surfaceLabel": f"[仓库规则面:{r['displayPath']}]",
+                "summary": f"已跳过仓库路径 `{r['displayPath']}`：{r['error']}。",
+            })
+            continue
         if not r.get("exists"):
             continue
+        repo_name = Path(r["path"]).name or r["displayPath"]
         p2.append({
             "kind": "repo_ai_audit",
             "target": r["displayPath"],
+            "surface": "repo_rules",
+            "surfaceLabel": f"[仓库规则面:{repo_name}]",
             "summary": f"已扫白名单 AI 文件 {len(r['files'])} 份，合计 {r['totalAiBytes']}B（约 {r['totalAiEstTokens']} tokens）。",
         })
 

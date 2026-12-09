@@ -1,6 +1,6 @@
 # 编写 letsgo 插件
 
-本仓库是开发副本；用户通过 Antigravity CLI 或插件面板安装 `plugins/letsgo/`。仓库脚本只服务作者的校验、发布、本机同步与仓外 Gemini 导出。术语见 [GLOSSARY.md](../GLOSSARY.md)，核心决策见 [ADR-0017](adr/0017-minimal-plugin.md)、[ADR-0025](adr/0025-git-wrap-skill.md)、[ADR-0026](adr/0026-0.0.8-skills-update.md)、[ADR-0027](adr/0027-bare-xyz-versioning.md)、[ADR-0028](adr/0028-guide-skill-and-rules-update.md)、[ADR-0029](adr/0029-minimal-prompts-and-orchestrator-choice.md)、[ADR-0030](adr/0030-ui-design-skill.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0034](adr/0034-on-demand-disabled-capabilities.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)、[ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md)、[ADR-0038](adr/0038-tune-ai-skill.md) 与 [ADR-0039](adr/0039-guide-me-lightweight-hint-layer.md)。
+本仓库是开发副本；用户通过 Antigravity CLI 或插件面板安装 `plugins/letsgo/`。仓库脚本只服务作者的校验、发布、本机同步与仓外 Gemini 导出。术语见 [GLOSSARY.md](../GLOSSARY.md)，核心决策见 [ADR-0017](adr/0017-minimal-plugin.md)、[ADR-0025](adr/0025-git-wrap-skill.md)、[ADR-0026](adr/0026-0.0.8-skills-update.md)、[ADR-0027](adr/0027-bare-xyz-versioning.md)、[ADR-0028](adr/0028-guide-skill-and-rules-update.md)、[ADR-0029](adr/0029-minimal-prompts-and-orchestrator-choice.md)、[ADR-0030](adr/0030-ui-design-skill.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0034](adr/0034-on-demand-disabled-capabilities.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)、[ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md)、[ADR-0038](adr/0038-tune-ai-skill.md)、[ADR-0039](adr/0039-guide-me-lightweight-hint-layer.md) 与 [ADR-0040](adr/0040-tune-ai-surfaces-and-default-current-repo.md)。
 
 ## 布局
 
@@ -32,7 +32,7 @@ plugins/letsgo/
     ├── context-viewer/         显式技能：只读查看上下文窗口、压缩次数、缓存命中率与模型（`scripts/context_viewer.py` 复用 `letsgo/scripts/telemetry_pb.py`）
     ├── script-it/              显式技能：完成任务并沉淀健壮、参数化、可复用的脚本
     ├── help/                   显式技能：实时输出极简版插件规则、术语、技能与流程速览
-    └── tune-ai/                显式技能：基于配置与近期会话遥测的客户端只读体检与分级授权调优（`scripts/tune_ai.py` 协调 `_config_scan.py`、`_telemetry_scan.py`、`_audit.py` 并复用 `telemetry_pb.py`）
+    └── tune-ai/                显式技能：按三大调优面执行客户端只读体检与分级授权调优，默认含当前项目仓库（`scripts/tune_ai.py` 协调 `_config_scan.py`、`_telemetry_scan.py`、`_audit.py` 并复用 `telemetry_pb.py`）
 ```
 
 - 一条规则只写在 `letsgo/references/` 的一个文件里，其他文件链接它；显式技能以 `../letsgo/references/...` 引用（`advance/` 与 `routes/` 供 `guide-me` 读取，`orchestration.md` 供 `letsgo`、`guide-me` 与 `try-swarm` 共用，`swarm-ops.md` 供 `letsgo` 与 `try-swarm` 共用）。`SKILL.md` 保持简短。

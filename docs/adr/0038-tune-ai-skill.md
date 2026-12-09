@@ -1,5 +1,7 @@
 # ADR-0038：新增显式技能 tune-ai（客户端调优）
 
+> 状态：术语分面、默认范围与仓库参数语义已由 [ADR-0040](0040-tune-ai-surfaces-and-default-current-repo.md) 修订（正式划分三大`调优面`，默认范围由“仅全局”调整为“客户端运行面 + 全局规则面 + 当前项目所在 Git 仓库的仓库规则面”，并新增 `--no-repo` 与 `_agents/`、`_agent/` 白名单支持）。
+
 修订 [ADR-0010](0010-no-hooks-skills-carry-rules.md)、[ADR-0031](0031-antigravity-only-and-quota-discipline.md) 与 [ADR-0037](0037-hint-me-replaces-guide-me-and-handle-it.md) 中关于全局规则文件修改边界及插件技能总数（由 13 个扩展至 14 个，隐式 `letsgo` + 13 个显式技能）的部分。
 
 ## 背景与问题
