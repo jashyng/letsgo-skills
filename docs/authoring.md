@@ -12,10 +12,13 @@ plugins/letsgo/
 └── skills/
     ├── letsgo/                 隐式技能：基础规则、共用规则、用户级规则与私人资料流程
     │   ├── SKILL.md            规则路由表
+    │   ├── scripts/
+    │   │   └── telemetry_pb.py 共享 Protobuf 会话遥测与模型枚举只读解码模块
     │   └── references/         基础、共用、领域路线与用户级规则
     │       ├── advance/        供 guide-me 使用的推进核心与开工续接规范
     │       ├── routes/         按需求领域读取的工程交付与界面设计路线
-    │       ├── orchestration.md 供 letsgo（按需路由）、guide-me、try-swarm 与 git-wrap 共用的实施形态、原生 /swarm 协作约定与极简提示词规范
+    │       ├── orchestration.md 供 letsgo（按需路由）、guide-me 与 try-swarm 共用的实施形态与极简提示词规范
+    │       ├── swarm-ops.md    供 letsgo（按需路由）与 try-swarm 共用的原生 /swarm 协作约定
     │       └── stepping/       步进专用规则
     ├── stepping-begin/         显式技能：建立步进会话（默认仅变动步骤，--full 含只读）
     ├── stepping-doit/
@@ -26,13 +29,13 @@ plugins/letsgo/
     ├── prove-it/               显式技能：对当前改动现场评估测试验收层度，三选一后实施
     ├── try-swarm/              显式技能：按配额性价比在单智能体、并行 invoke_subagent 与原生 swarm 间择优
     ├── git-wrap/               显式技能：对涉及仓库执行英文提交、向源分支安全合并推送与清理评估
-    ├── context-viewer/         显式技能：只读查看上下文窗口、压缩次数、缓存命中率与模型（含 scripts/context_viewer.py）
+    ├── context-viewer/         显式技能：只读查看上下文窗口、压缩次数、缓存命中率与模型（`scripts/context_viewer.py` 复用 `letsgo/scripts/telemetry_pb.py`）
     ├── script-it/              显式技能：完成任务并沉淀健壮、参数化、可复用的脚本
     ├── help/                   显式技能：实时输出极简版插件规则、术语、技能与流程速览
-    └── tune-ai/                显式技能：基于配置与近期会话遥测的客户端只读体检与分级授权调优（含 scripts/tune_ai.py）
+    └── tune-ai/                显式技能：基于配置与近期会话遥测的客户端只读体检与分级授权调优（`scripts/tune_ai.py` 协调 `_config_scan.py`、`_telemetry_scan.py`、`_audit.py` 并复用 `telemetry_pb.py`）
 ```
 
-- 一条规则只写在 `letsgo/references/` 的一个文件里，其他文件链接它；显式技能以 `../letsgo/references/...` 引用（`advance/` 与 `routes/` 供 `guide-me` 读取，`orchestration.md` 供 `letsgo`、`guide-me`、`try-swarm` 与 `git-wrap` 共用）。`SKILL.md` 保持简短。
+- 一条规则只写在 `letsgo/references/` 的一个文件里，其他文件链接它；显式技能以 `../letsgo/references/...` 引用（`advance/` 与 `routes/` 供 `guide-me` 读取，`orchestration.md` 供 `letsgo`、`guide-me` 与 `try-swarm` 共用，`swarm-ops.md` 供 `letsgo` 与 `try-swarm` 共用）。`SKILL.md` 保持简短。
 - 不使用符号链接，也不包含任何多端历史清单（`.claude-plugin/`、`.codex-plugin/`、`.antigravity-plugin/`、`marketplace.json`）与 Codex `agents/openai.yaml`。
 
 ## 命名与调用
@@ -64,7 +67,7 @@ Antigravity 不会在技能 `name` 前自动拼接插件名，因此显式技能
 
 - 编辑只在开发副本进行，不编辑 `~/.gemini/config/plugins/letsgo/`。
 - **本地提交自动门禁**：首次克隆仓库运行 `git config core.hooksPath .githooks` 启用 `.githooks/pre-commit`；每次 `git commit` 会自动执行 `python3 -B scripts/validate.py`，当暂存改动涉及 `scripts/` 或 `.githooks/` 时同步运行单元测试。
-- 校验：`python3 scripts/validate.py`；改动校验、发布或同步脚本时运行单元测试 `python3 -m unittest discover -s scripts/tests`，并以 `agy plugin validate plugins/letsgo` 检查 Antigravity 读取结果。
+- 校验：`python3 -B scripts/validate.py`；改动校验、发布或同步脚本时运行单元测试 `python3 -B -m unittest discover -s scripts/tests`，并以 `agy plugin validate plugins/letsgo` 检查 Antigravity 读取结果。
 - **变更日志与兼容性文档门禁**：
   - 根目录 [CHANGELOG.md](../CHANGELOG.md) 是版本更新说明的唯一事实源；修改技能、规则或行为时须同步记入其 `## [Unreleased]` 节，`scripts/validate.py` 会校验 `## [Unreleased]` 与当前清单版本 `## [x.y.z]` 存在，发版时由 `scripts/release.sh` 自动归档至 `## [x.y.z] - YYYY-MM-DD`。
   - 涉及运行兼容边界、依赖前置、版本演进契约或升级迁移流程的调整，须同步更新 [docs/compatibility.md](compatibility.md)（`validate.py` 校验其存在且非空）。

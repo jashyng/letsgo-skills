@@ -12,7 +12,7 @@ disable-slash-command: true
 | --- | --- |
 | 始终 | [语言约定](references/language.md) |
 | 当前已启用能力不足以覆盖特定领域／工具链，或任务涉及已安装但禁用的插件／MCP | [临时能力按需启停](references/temp-capabilities.md) |
-| 使用原生 `/swarm` 或多智能体编排 | [实施形态与极简提示词](references/orchestration.md) |
+| 使用原生 `/swarm` 或多智能体编排 | [实施形态与极简提示词](references/orchestration.md)、[原生 /swarm 协作约定](references/swarm-ops.md) |
 | 需要用户自己的主机、SSH、域名、私人网络或默认产出位置；执行远程命令；涉及科学上网或 webshare／住宅 IP | [私人资料与远程连接](references/personal-context.md) |
 | 用户要求创建或更新自己的 letsgo 私人资料 | [私人资料设置](references/personal.md) |
 | 打开网页、与页面交互或做浏览器验收 | [浏览器入口](references/browser.md) |
@@ -21,4 +21,4 @@ disable-slash-command: true
 | 覆盖、替换或删除已有产物；以附件、旧文件或脚本输出为依据 | [变更安全](references/change-safety.md) |
 | 完成故障修复后报告 | [故障报告](references/fault-report.md) |
 
-缺少私人资料不阻止普通对话。`references/stepping/` 供 `stepping-*` 技能读取，`references/advance/` 与 `references/routes/` 供 `guide-me` 读取，`references/orchestration.md` 亦供 `guide-me`、`try-swarm` 与 `git-wrap` 共用。
+缺少私人资料不阻止普通对话。`references/stepping/` 供 `stepping-*` 技能读取，`references/advance/` 与 `references/routes/` 供 `guide-me` 读取，`references/orchestration.md` 亦供 `guide-me` 与 `try-swarm` 共用，`references/swarm-ops.md` 供 `letsgo` 与 `try-swarm` 共用。

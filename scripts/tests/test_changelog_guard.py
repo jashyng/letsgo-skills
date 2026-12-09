@@ -115,6 +115,42 @@ class ChangelogGuardTests(unittest.TestCase):
             self.assertNotEqual(dup.returncode, 0)
             self.assertIn("已存在 ## [0.0.11] 节", dup.stderr)
 
+    def test_archive_preserves_history_section_and_enforces_size_caps(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="letsgo-changelog-cap-") as tmp:
+            root = Path(tmp)
+            (root / "docs").mkdir()
+            compat = root / "docs" / "compatibility.md"
+            compat.write_text("# 兼容性\n\nok\n", encoding="utf-8")
+
+            changelog = root / "CHANGELOG.md"
+            changelog.write_text(
+                "# 变更日志（Changelog）\n\n"
+                "## [Unreleased]\n\n"
+                "- 新特性。\n\n"
+                "## [0.0.31] - 2026-12-09\n\n"
+                "- 上一版本。\n\n"
+                "## 历史归档\n\n"
+                "- [2026-11](docs/changelog/2026-11.md)\n",
+                encoding="utf-8",
+            )
+            changelog_guard.archive_changelog(changelog, "0.0.32", release_date="2026-12-09")
+            archived_text = changelog.read_text(encoding="utf-8")
+            self.assertIn("## [0.0.32] - 2026-12-09", archived_text)
+            self.assertIn("## 历史归档", archived_text)
+            self.assertEqual(changelog_guard.validate_governance_docs(root, "0.0.32"), [])
+
+            compat.write_text("x" * (changelog_guard.COMPATIBILITY_MAX_BYTES + 1), encoding="utf-8")
+            compat_errs = changelog_guard.validate_governance_docs(root, "0.0.32")
+            self.assertTrue(any("docs/compatibility.md exceeds" in err for err in compat_errs))
+            compat.write_text("# 兼容性\n\nok\n", encoding="utf-8")
+
+            changelog.write_text(
+                "# 变更日志\n\n## [Unreleased]\n\n## [0.0.32] - 2026-12-09\n\n" + ("y" * changelog_guard.CHANGELOG_MAX_BYTES),
+                encoding="utf-8",
+            )
+            cl_errs = changelog_guard.validate_governance_docs(root, "0.0.32")
+            self.assertTrue(any("CHANGELOG.md exceeds" in err for err in cl_errs))
+
 
 if __name__ == "__main__":
     unittest.main()

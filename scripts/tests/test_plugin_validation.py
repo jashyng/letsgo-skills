@@ -189,6 +189,10 @@ class PluginValidationTests(unittest.TestCase):
         self.replace_all(f"{SKILLS}/letsgo/SKILL.md", "(references/orchestration.md)", "(references/language.md)")
         self.assertRejected("letsgo: missing route references/orchestration.md")
 
+    def test_letsgo_skill_must_link_swarm_ops(self) -> None:
+        self.replace_all(f"{SKILLS}/letsgo/SKILL.md", "(references/swarm-ops.md)", "(references/language.md)")
+        self.assertRejected("letsgo: missing route references/swarm-ops.md")
+
     def test_explicit_skill_must_disable_model_invocation(self) -> None:
         self.edit(f"{SKILLS}/stepping-doit/SKILL.md", "disable-model-invocation: true\n", "")
         self.assertRejected("stepping-doit: must be explicit-only")
@@ -264,6 +268,10 @@ class PluginValidationTests(unittest.TestCase):
         self.replace_all(f"{SKILLS}/try-swarm/SKILL.md", "(../letsgo/references/orchestration.md)", "(../letsgo/SKILL.md)")
         self.assertRejected("try-swarm: missing route ../letsgo/references/orchestration.md")
 
+    def test_try_swarm_skill_must_link_swarm_ops(self) -> None:
+        self.replace_all(f"{SKILLS}/try-swarm/SKILL.md", "(../letsgo/references/swarm-ops.md)", "(../letsgo/SKILL.md)")
+        self.assertRejected("try-swarm: missing route ../letsgo/references/swarm-ops.md")
+
     def test_try_swarm_skill_must_be_explicit(self) -> None:
         self.edit(f"{SKILLS}/try-swarm/SKILL.md", "disable-model-invocation: true\n", "")
         self.assertRejected("try-swarm: must be explicit-only")
@@ -272,14 +280,7 @@ class PluginValidationTests(unittest.TestCase):
         self.replace_all(f"{SKILLS}/git-wrap/SKILL.md", "(../letsgo/references/language.md)", "(../letsgo/SKILL.md)")
         self.assertRejected("git-wrap: missing route ../letsgo/references/language.md")
 
-    def test_git_wrap_skill_must_link_orchestration_and_change_safety(self) -> None:
-        original = (self.fixture / SKILLS / "git-wrap/SKILL.md").read_text(encoding="utf-8")
-        try:
-            self.replace_all(f"{SKILLS}/git-wrap/SKILL.md", "(../letsgo/references/orchestration.md)", "(../letsgo/SKILL.md)")
-            self.assertRejected("git-wrap: missing route ../letsgo/references/orchestration.md")
-        finally:
-            (self.fixture / SKILLS / "git-wrap/SKILL.md").write_text(original, encoding="utf-8")
-
+    def test_git_wrap_skill_must_link_change_safety(self) -> None:
         self.replace_all(f"{SKILLS}/git-wrap/SKILL.md", "(../letsgo/references/change-safety.md)", "(../letsgo/SKILL.md)")
         self.assertRejected("git-wrap: missing route ../letsgo/references/change-safety.md")
 
@@ -613,6 +614,40 @@ class PluginValidationTests(unittest.TestCase):
         res = self.run_cli_validate(env={"PATH": "", "CI": "true"})
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertEqual(res.stdout.strip(), "VALIDATION_OK")
+
+    def test_broken_markdown_anchors_are_rejected(self) -> None:
+        self.append(f"{SKILLS}/letsgo/references/output.md", "\n[跨文件断锚](language.md#不存在章节)\n")
+        self.assertRejected(f"broken anchor in {SKILLS}/letsgo/references/output.md: language.md#不存在章节")
+
+        self.append("README.md", "\n[同文件断锚](#does-not-exist)\n")
+        self.assertRejected("broken anchor in README.md: #does-not-exist")
+
+    def test_telemetry_ssot_rejects_duplicate_definitions_or_missing_module(self) -> None:
+        pb_path = self.fixture / SKILLS / "letsgo/scripts/telemetry_pb.py"
+        pb_orig = pb_path.read_text(encoding="utf-8")
+        pb_path.unlink()
+        self.assertRejected(f"missing shared telemetry module: {SKILLS}/letsgo/scripts/telemetry_pb.py")
+        pb_path.write_text(pb_orig, encoding="utf-8")
+
+        self.append(f"{SKILLS}/context-viewer/scripts/context_viewer.py", "\nKNOWN_MODEL_ENUMS = {}\n")
+        self.assertRejected(f"duplicate telemetry definition in {SKILLS}/context-viewer/scripts/context_viewer.py")
+
+    def test_skill_count_drift_in_docs_is_rejected(self) -> None:
+        self.edit("docs/compatibility.md", "不导出 13 个显式子技能", "不导出 12 个显式子技能")
+        self.assertRejected("docs/compatibility.md: explicit skill count 12 does not match 13")
+
+        self.edit("GLOSSARY.md", "只含 14 个技能", "只含 12 个技能")
+        self.assertRejected("GLOSSARY.md: total skill count 12 does not match 14")
+
+    def test_payload_budgets_and_script_line_limits_are_enforced(self) -> None:
+        self.append(f"{SKILLS}/help/SKILL.md", "\n" + ("a" * 9000))
+        self.assertRejected(f"{SKILLS}/help/SKILL.md exceeds {validate.SKILL_MD_MAX_BYTES} bytes limit")
+
+        self.append(f"{SKILLS}/letsgo/references/language.md", "\n" + ("b" * 13000))
+        self.assertRejected(f"{SKILLS}/letsgo/references/language.md exceeds {validate.REFERENCE_MD_MAX_BYTES} bytes limit")
+
+        self.append(f"{SKILLS}/cad-qto/scripts/cad_qto.py", "\n" + ("\n".join("# pad" for _ in range(500))))
+        self.assertRejected(f"{SKILLS}/cad-qto/scripts/cad_qto.py exceeds {validate.PLUGIN_PY_MAX_LINES} lines limit")
 
 
 class SimpleYamlParserTests(unittest.TestCase):

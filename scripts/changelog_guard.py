@@ -13,6 +13,8 @@ BARE_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 OPEN_FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 UNRELEASED_HEADING = re.compile(r"^## \[Unreleased\][ \t]*$", re.MULTILINE)
 NEXT_VERSION_HEADING = re.compile(r"^## \[", re.MULTILINE)
+CHANGELOG_MAX_BYTES = 28672
+COMPATIBILITY_MAX_BYTES = 16384
 
 
 def _mask_line(line: str) -> str:
@@ -62,7 +64,13 @@ def validate_governance_docs(root: Path, version: str | None) -> list[str]:
     if not changelog.is_file():
         errors.append("missing root CHANGELOG.md")
     else:
-        text = changelog.read_text(encoding="utf-8").replace("\r\n", "\n")
+        raw_changelog = changelog.read_bytes()
+        if len(raw_changelog) > CHANGELOG_MAX_BYTES:
+            errors.append(
+                f"CHANGELOG.md exceeds {CHANGELOG_MAX_BYTES} bytes limit ({len(raw_changelog)} bytes); "
+                "archive older entries to docs/changelog/YYYY-MM.md"
+            )
+        text = raw_changelog.decode("utf-8").replace("\r\n", "\n")
         masked = mask_fenced_code_blocks(text)
         unreleased_matches = UNRELEASED_HEADING.findall(masked)
         if len(unreleased_matches) != 1:
@@ -74,8 +82,14 @@ def validate_governance_docs(root: Path, version: str | None) -> list[str]:
     compat = root / "docs" / "compatibility.md"
     if not compat.is_file():
         errors.append("missing docs/compatibility.md")
-    elif not compat.read_text(encoding="utf-8").strip():
-        errors.append("docs/compatibility.md must not be empty")
+    else:
+        raw_compat = compat.read_bytes()
+        if len(raw_compat) > COMPATIBILITY_MAX_BYTES:
+            errors.append(
+                f"docs/compatibility.md exceeds {COMPATIBILITY_MAX_BYTES} bytes limit ({len(raw_compat)} bytes)"
+            )
+        if not raw_compat.decode("utf-8").strip():
+            errors.append("docs/compatibility.md must not be empty")
 
     return errors
 

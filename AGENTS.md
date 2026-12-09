@@ -14,7 +14,7 @@
 - **严禁事件钩子与自定义智能体**（[ADR-0010](docs/adr/0010-no-hooks-skills-carry-rules.md)、[ADR-0031](docs/adr/0031-antigravity-only-and-quota-discipline.md)）：插件功能只通过技能与 `plugins/letsgo/skills/letsgo/references/` 规则资料实现（一条规则只写一处），不使用 `hooks/`、`rules/`、`agents/` 或任何 `hooks` 配置，严禁引入触发 4× 扣费的自定义智能体。
 - **载荷与私人资料隔离**：私人资料只保存在当前用户本机 `~/.agents/letsgo/personal/`（入口 `index.md`），不写入仓库或插件包；发版与版本治理文档只留在仓库根级与 `docs/`，不写入 `plugins/letsgo/`；开发流程不要求用户运行安装脚本或改写全局入口文件。
 - **只编辑开发副本**：不编辑 Antigravity 已安装的插件副本目录（`~/.gemini/config/plugins/letsgo/`）。
-- **校验与发版权限**：提交门禁已由 `.githooks/pre-commit` 自动执行（新克隆执行 `git config core.hooksPath .githooks` 激活），手工校验运行 `python3 scripts/validate.py`（改动脚本时同时运行 `python3 -m unittest discover -s scripts/tests`）。版本号与 Git 标签统一用裸 `x.y.z`（无 `v` 前缀）；仅在改动 `plugins/letsgo/` 并验收准备交付时使用 `scripts/release.sh x.y.z` 发版并同步更新本机 Antigravity（未改 `plugins/letsgo/` 时不发版、不更新本机）。智能体仅被授权递增 `z`，修改 `x` 或 `y` 必须经维护者明确同意并显式传 `--allow-xy-bump`。
+- **校验与发版权限**：提交门禁已由 `.githooks/pre-commit` 自动执行（新克隆执行 `git config core.hooksPath .githooks` 激活），手工校验运行 `python3 -B scripts/validate.py`（改动脚本时同时运行 `python3 -B -m unittest discover -s scripts/tests`）。版本号与 Git 标签统一用裸 `x.y.z`（无 `v` 前缀）；仅在改动 `plugins/letsgo/` 并验收准备交付时使用 `scripts/release.sh x.y.z` 发版并同步更新本机 Antigravity（未改 `plugins/letsgo/` 时不发版、不更新本机）。智能体仅被授权递增 `z`，修改 `x` 或 `y` 必须经维护者明确同意并显式传 `--allow-xy-bump`。
 
 ## Agent skills
 

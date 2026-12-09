@@ -52,4 +52,4 @@ Antigravity 原生 `swarm` 属于高配额消耗（`Quota Heavy`）机制，须�
 
 ## 协作约定
 
-判定采用多智能体协同后，写边界隔离、防 `[stall]` 误报、禁止 worker 内套娃编排、`#seq` 看板交接与大型跨仓双 verifier 分流等协作约定统一见[实施形态与极简提示词（第 4 节）](../letsgo/references/orchestration.md)，此处不再重复定义。
+判定采用多智能体协同后，写边界隔离、防 `[stall]` 误报、禁止 worker 内套娃编排、`#seq` 看板交接与大型跨仓双 verifier 分流等协作约定统一见[原生 /swarm 协作约定](../letsgo/references/swarm-ops.md)，此处不再重复定义。

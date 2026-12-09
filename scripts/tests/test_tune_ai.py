@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[2]
 TA_SCRIPTS = ROOT / "plugins" / "letsgo" / "skills" / "tune-ai" / "scripts"

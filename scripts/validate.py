@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 try:
     import changelog_guard
@@ -46,14 +47,14 @@ ADVANCE_ROUTES = (
     "../letsgo/references/advance/kickoff.md",
     "../letsgo/references/orchestration.md",
 )
-TRY_SWARM_ROUTES = (
-    BASE_ROUTE,
-    "../letsgo/references/orchestration.md",
-)
 GIT_WRAP_ROUTES = (
     BASE_ROUTE,
     "../letsgo/references/change-safety.md",
+)
+TRY_SWARM_ROUTES = (
+    BASE_ROUTE,
     "../letsgo/references/orchestration.md",
+    "../letsgo/references/swarm-ops.md",
 )
 STEPPING_ROUTES = (
     BASE_ROUTE,
@@ -84,6 +85,7 @@ SKILL_ROUTE_MAP = {
         "references/language.md",
         "references/temp-capabilities.md",
         "references/orchestration.md",
+        "references/swarm-ops.md",
     ),
     "guide-me": ADVANCE_ROUTES,
     "try-swarm": TRY_SWARM_ROUTES,
@@ -125,9 +127,21 @@ RETIRED_TERMS = (
     "方案先行", "插件设计原则",
 )
 LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
+ANCHOR_LINK = re.compile(r"\]\(([^)\s]+)\)")
+ATX_HEADING = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$", re.MULTILINE)
+HTML_ANCHOR = re.compile(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', re.I)
 INLINE_CODE = re.compile(r"(`+)(?!`)(.*?)(?<!`)\1(?!`)")
 REQUIRED_REPO_DOCS = ("README.md", "AGENTS.md", "GLOSSARY.md", "CHANGELOG.md")
 SKILL_DOC_FILES = ("README.md", "docs/authoring.md", "docs/compatibility.md", "GLOSSARY.md")
+TOTAL_SKILL_COUNT_RE = re.compile(r"(?:只含|共)\s*(\d+)\s*个技能")
+EXPLICIT_SKILL_COUNT_RE = re.compile(
+    r"(?:(?:其余|不导出)\s*(\d+)\s*个(?:显式(?:子)?)?技能|显式技能[（(]共\s*(\d+)\s*个)"
+)
+DUPLICATE_ENUM_RE = re.compile(r"^KNOWN_MODEL_ENUMS\s*(?::[^=]+)?=", re.MULTILINE)
+DUPLICATE_VARINT_RE = re.compile(r"^def\s+_?read_varint\s*\(", re.MULTILINE)
+SKILL_MD_MAX_BYTES = 8192
+REFERENCE_MD_MAX_BYTES = 12288
+PLUGIN_PY_MAX_LINES = 800
 SKILL_MENTION_PATTERNS = tuple(
     (skill, re.compile(rf"(?<![A-Za-z0-9_:-]){re.escape(skill)}(?![A-Za-z0-9_:-])"))
     for skill in sorted(EXPECTED_SKILLS)
@@ -507,10 +521,69 @@ def _check_reference_reachability(skills: Path, errors: list[str], root: Path) -
                 errors.append(f"orphan reference doc (unreachable from any SKILL.md): {ref.relative_to(root)}")
 
 
+def _extract_local_anchor_refs(text: str) -> list[tuple[str, str, str | None]]:
+    """Extract (raw_target, target_path, optional_anchor) for local markdown links outside code."""
+    masked = changelog_guard.mask_fenced_code_blocks(text)
+    masked = INLINE_CODE.sub("", masked)
+    refs: list[tuple[str, str, str | None]] = []
+    for raw_target in ANCHOR_LINK.findall(masked):
+        if "://" in raw_target or raw_target.startswith(("mailto:", "tel:", "~")):
+            continue
+        if raw_target.startswith("#"):
+            frag = raw_target[1:]
+            if frag:
+                refs.append((raw_target, "", frag))
+            continue
+        if "#" in raw_target:
+            target_path, frag = raw_target.split("#", 1)
+            refs.append((raw_target, target_path, frag or None))
+        else:
+            refs.append((raw_target, raw_target, None))
+    return refs
+
+
+def _slugify_heading(raw_title: str) -> str:
+    title = raw_title.strip()
+    title = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", title)
+    title = re.sub(r"<[^>]+>", "", title)
+    title = title.replace("`", "").replace("*", "").replace("~", "")
+    title = title.lower()
+    cleaned = re.sub(r"[^\w\s-]", "", title)
+    return re.sub(r"[ ]", "-", cleaned.strip())
+
+
+def _extract_heading_slugs(md_path: Path) -> set[str]:
+    text = md_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    masked = changelog_guard.mask_fenced_code_blocks(text)
+    slugs: set[str] = set()
+    counts: dict[str, int] = {}
+    for match in ATX_HEADING.finditer(masked):
+        base = _slugify_heading(match.group(1))
+        if not base:
+            continue
+        occ = counts.get(base, 0)
+        counts[base] = occ + 1
+        slugs.add(base if occ == 0 else f"{base}-{occ}")
+    for anchor_id in HTML_ANCHOR.findall(masked):
+        slugs.add(anchor_id.strip().lower())
+    return slugs
+
+
 def check_markdown_links(path: Path, errors: list[str], text: str | None = None, root: Path = ROOT) -> None:
-    for target, resolved in _extract_local_markdown_links(path, text=text):
+    content = path.read_text(encoding="utf-8") if text is None else text
+    slug_cache: dict[Path, set[str]] = {}
+    for raw_target, target_path, anchor in _extract_local_anchor_refs(content):
+        resolved = path.resolve() if target_path == "" else (path.parent / target_path).resolve()
         if not resolved.exists():
-            errors.append(f"broken link in {path.relative_to(root)}: {target}")
+            errors.append(f"broken link in {path.relative_to(root)}: {raw_target}")
+            continue
+        if anchor and resolved.is_file() and resolved.suffix == ".md":
+            slugs = slug_cache.get(resolved)
+            if slugs is None:
+                slugs = _extract_heading_slugs(resolved)
+                slug_cache[resolved] = slugs
+            if unquote(anchor).lower() not in slugs:
+                errors.append(f"broken anchor in {path.relative_to(root)}: {raw_target}")
 
 
 def check_text(errors: list[str], root: Path = ROOT) -> None:
@@ -563,6 +636,23 @@ def check_repo_docs(errors: list[str], root: Path = ROOT) -> None:
         missing = [skill for skill, pattern in SKILL_MENTION_PATTERNS if not pattern.search(text)]
         if missing:
             errors.append(f"{rel} is missing expected skills: {missing}")
+        _check_skill_counts_in_doc(rel, text, errors)
+
+
+def _check_skill_counts_in_doc(rel: str, text: str, errors: list[str]) -> None:
+    masked = changelog_guard.mask_fenced_code_blocks(text.replace("\r\n", "\n"))
+    if rel == "docs/compatibility.md" and "\n### 历史迁移记录" in masked:
+        masked = masked.split("\n### 历史迁移记录", 1)[0]
+    expected_total = len(EXPECTED_SKILLS)
+    expected_explicit = expected_total - 1
+    for m in TOTAL_SKILL_COUNT_RE.finditer(masked):
+        found = int(m.group(1))
+        if found != expected_total:
+            errors.append(f"{rel}: total skill count {found} does not match {expected_total}")
+    for m in EXPLICIT_SKILL_COUNT_RE.finditer(masked):
+        found = int(m.group(1) or m.group(2))
+        if found != expected_explicit:
+            errors.append(f"{rel}: explicit skill count {found} does not match {expected_explicit}")
 
 
 def check_no_hooks(errors: list[str], root: Path = ROOT) -> None:
@@ -684,6 +774,48 @@ def check_git_hooks_warning(root: Path = ROOT) -> str | None:
     )
 
 
+def check_telemetry_ssot(errors: list[str], root: Path = ROOT) -> None:
+    """Enforce single source of truth for Antigravity protobuf telemetry decoding."""
+    _, skills = _plugin_paths(root)
+    shared_pb = skills / RULES_SKILL / "scripts" / "telemetry_pb.py"
+    if not shared_pb.is_file():
+        errors.append(f"missing shared telemetry module: {shared_pb.relative_to(root)}")
+    else:
+        shared_text = shared_pb.read_text(encoding="utf-8")
+        if "KNOWN_MODEL_ENUMS" not in shared_text or "def decode_generation(" not in shared_text:
+            errors.append(f"invalid shared telemetry module (missing KNOWN_MODEL_ENUMS or decode_generation): {shared_pb.relative_to(root)}")
+
+    for skill_name in ("tune-ai", "context-viewer"):
+        scripts_dir = skills / skill_name / "scripts"
+        if not scripts_dir.is_dir():
+            continue
+        for py_path in sorted(scripts_dir.glob("*.py")):
+            text = py_path.read_text(encoding="utf-8")
+            if DUPLICATE_ENUM_RE.search(text) or DUPLICATE_VARINT_RE.search(text):
+                errors.append(
+                    f"duplicate telemetry definition in {py_path.relative_to(root)}: use letsgo/scripts/telemetry_pb.py instead"
+                )
+
+
+def check_payload_budgets(errors: list[str], root: Path = ROOT) -> None:
+    """Enforce SKILL.md, references/*.md byte budgets and plugin Python script line caps."""
+    _, skills = _plugin_paths(root)
+    for skill_md in sorted(skills.glob("*/SKILL.md")):
+        size = skill_md.stat().st_size
+        if size > SKILL_MD_MAX_BYTES:
+            errors.append(f"{skill_md.relative_to(root)} exceeds {SKILL_MD_MAX_BYTES} bytes limit ({size} bytes)")
+    refs_dir = skills / RULES_SKILL / "references"
+    if refs_dir.is_dir():
+        for ref_md in sorted(refs_dir.rglob("*.md")):
+            size = ref_md.stat().st_size
+            if size > REFERENCE_MD_MAX_BYTES:
+                errors.append(f"{ref_md.relative_to(root)} exceeds {REFERENCE_MD_MAX_BYTES} bytes limit ({size} bytes)")
+    for py_path in sorted(skills.glob("*/scripts/*.py")):
+        line_count = len(py_path.read_text(encoding="utf-8").splitlines())
+        if line_count > PLUGIN_PY_MAX_LINES:
+            errors.append(f"{py_path.relative_to(root)} exceeds {PLUGIN_PY_MAX_LINES} lines limit ({line_count} lines)")
+
+
 def validate_repo(root: Path = ROOT) -> list[str]:
     """Run all structural and governance checks against the given repository root."""
     errors: list[str] = []
@@ -692,6 +824,8 @@ def validate_repo(root: Path = ROOT) -> list[str]:
     check_text(errors, root)
     check_no_hooks(errors, root)
     check_private_payload(errors, root)
+    check_telemetry_ssot(errors, root)
+    check_payload_budgets(errors, root)
     check_governance_docs(errors, root)
     check_repo_docs(errors, root)
     check_shell_scripts(errors, root)
