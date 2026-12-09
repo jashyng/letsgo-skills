@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.32] - 2026-12-09
+
 ### 变更
 
 - **抽离共享 Protobuf 遥测解码器与模块化拆分 `tune_ai.py`**：新增 `plugins/letsgo/skills/letsgo/scripts/telemetry_pb.py` 作为 `KNOWN_MODEL_ENUMS` 与 `gen_metadata` 线级解码的单一事实源，同步接入 `context-viewer/scripts/context_viewer.py`；将 `tune_ai.py` 拆分为 `tune_ai.py`、`_config_scan.py`、`_telemetry_scan.py` 与 `_audit.py`（均控制在 800 行以内，对外 CLI 与 `run_scan` / `format_report` / `main` 接口不变，并在插件脚本及测试入口启用 `sys.dont_write_bytecode = True` 防 `.pyc` 污染）。
