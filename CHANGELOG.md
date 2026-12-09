@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.33] - 2026-12-09
+
 ### 变更
 
 - **确立 `tune-ai` 三大调优面并默认纳入当前项目 Git 仓库**（[ADR-0040](docs/adr/0040-tune-ai-surfaces-and-default-current-repo.md)）：
