@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.34] - 2026-12-10
+
 ### 变更
 
 - **补全 `/swarm` 隔离工作树路径规范、按端浏览器验收与零冲突合流同 diff 复用**（`plugins/letsgo/skills/letsgo/references/swarm-ops.md`）：明确 `share`/`branch` 派单使用相对路径或 `$PWD` 并首步核验前置锁提交、多端 `browser` 验收优先按端拆分短任务减少 `[stall]` 误报，以及隔离分支零冲突合流后首轮复用各端同 diff 构建门禁结果。
