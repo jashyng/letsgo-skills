@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.36] - 2026-12-14
+
 ### 新增
 
 - **新增显式技能 `work-mode`（`/letsgo:work-mode`）与 `工作模式` 规范**（[ADR-0041](docs/adr/0041-work-mode-skill-and-powertools-guard.md)）：
