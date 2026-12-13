@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
+import time
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +16,16 @@ from _config_scan import _display_path
 
 
 STORAGE_BLOAT_THRESHOLD_BYTES = 5 * 1024 * 1024 * 1024  # 5 GiB
+POWERTOOLS_ARCHIVE_MAX_REQUESTS = 20000
+POWERTOOLS_CORE_FILES = (
+    "account-timeline.json",
+    "usage-history-cache.json",
+    "db-events-cache.json",
+    "pricing.json",
+    "quota-samples.json",
+    "quota-snapshots.json",
+    "settings.json",
+)
 
 
 def _dir_size_bytes(root: Path) -> int:
@@ -133,6 +146,155 @@ def _detect_duplicate_mcp_processes(global_mcps: list[dict[str, Any]], skip: boo
     return dups, False
 
 
+def _inspect_powertools_telemetry(app_data_dir: Path, cli_data_dir: Path | None) -> dict[str, Any]:
+    """只读检查 Powertools 统计缓存与 2 万条归档上限风险。"""
+    roots: list[tuple[str, Path]] = [("app", app_data_dir / "plugin_data" / "agy-powertools")]
+    if cli_data_dir is not None and cli_data_dir != app_data_dir:
+        roots.append(("cli", cli_data_dir / "plugin_data" / "agy-powertools"))
+
+    existing_files: list[str] = []
+    seen_ids: set[str] = set()
+    arch_anon = 0
+    db_anon = 0
+
+    for scope, pt_dir in roots:
+        if not pt_dir.is_dir():
+            continue
+        for fname in POWERTOOLS_CORE_FILES:
+            if (pt_dir / fname).is_file():
+                existing_files.append(f"{scope}/{fname}")
+
+        arch_path = pt_dir / "usage-history-cache.json"
+        if arch_path.is_file():
+            try:
+                records = json.loads(arch_path.read_text(encoding="utf-8"))
+                if isinstance(records, list):
+                    for rec in records:
+                        if isinstance(rec, dict) and isinstance(rec.get("id"), str) and rec["id"]:
+                            seen_ids.add(rec["id"])
+                        else:
+                            arch_anon += 1
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+                pass
+
+        db_cache_path = pt_dir / "db-events-cache.json"
+        if db_cache_path.is_file():
+            try:
+                payload = json.loads(db_cache_path.read_text(encoding="utf-8"))
+                files_map = payload.get("files") if isinstance(payload, dict) else None
+                if isinstance(files_map, dict):
+                    for entry in files_map.values():
+                        events = entry.get("events") if isinstance(entry, dict) else None
+                        if isinstance(events, list):
+                            for ev in events:
+                                if isinstance(ev, dict) and isinstance(ev.get("id"), str) and ev["id"]:
+                                    seen_ids.add(ev["id"])
+                                else:
+                                    db_anon += 1
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+                pass
+
+    estimated = len(seen_ids) + max(arch_anon, db_anon)
+    return {
+        "present": bool(existing_files),
+        "existingFiles": existing_files,
+        "estimatedRequests": estimated,
+        "archiveCap": POWERTOOLS_ARCHIVE_MAX_REQUESTS,
+        "overArchiveCap": estimated >= POWERTOOLS_ARCHIVE_MAX_REQUESTS,
+    }
+
+
+def backup_powertools_telemetry(
+    home: Path,
+    app_data_dir: Path,
+    cli_data_dir: Path | None = None,
+    backup_root: Path | None = None,
+    now_ts: float | None = None,
+) -> dict[str, Any]:
+    """备份 Powertools 核心统计缓存与历史账本至私有目录（0700/0600）。"""
+    sources: list[tuple[Path, str]] = []
+    pt_roots: list[tuple[str, Path]] = [("app", app_data_dir / "plugin_data" / "agy-powertools")]
+    if cli_data_dir is not None and cli_data_dir != app_data_dir:
+        pt_roots.append(("cli", cli_data_dir / "plugin_data" / "agy-powertools"))
+
+    for scope, pt_dir in pt_roots:
+        if not pt_dir.is_dir():
+            continue
+        for fname in POWERTOOLS_CORE_FILES:
+            src = pt_dir / fname
+            if src.is_file() and not src.is_symlink():
+                sources.append((src, f"{scope}/{fname}"))
+
+    for pattern in ("token_usage_archive_v*.json", "pricing_ledger_v*.json"):
+        if app_data_dir.is_dir():
+            for src in sorted(app_data_dir.glob(pattern)):
+                if src.is_file() and not src.is_symlink():
+                    sources.append((src, f"legacy/{src.name}"))
+
+    ledgers_dir = app_data_dir / "account_ledgers"
+    if ledgers_dir.is_dir() and not ledgers_dir.is_symlink():
+        for src in sorted(ledgers_dir.rglob("*")):
+            if src.is_file() and not src.is_symlink():
+                rel = src.relative_to(ledgers_dir).as_posix()
+                sources.append((src, f"legacy/account_ledgers/{rel}"))
+
+    if not sources:
+        return {
+            "backedUp": False,
+            "backupDir": None,
+            "backupAbsPath": None,
+            "fileCount": 0,
+            "totalBytes": 0,
+            "files": [],
+        }
+
+    ts_val = time.time() if now_ts is None else now_ts
+    stamp = datetime.fromtimestamp(ts_val, tz=timezone.utc).astimezone().strftime("%Y%m%d-%H%M%S")
+    if backup_root is not None:
+        target_dir = backup_root.expanduser().resolve()
+    else:
+        backups_parent = home / "backups"
+        backups_parent.mkdir(parents=True, exist_ok=True)
+        os.chmod(backups_parent, 0o700)
+        target_dir = backups_parent / f"powertools-telemetry-{stamp}"
+
+    target_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(target_dir, 0o700)
+
+    copied_entries: list[dict[str, Any]] = []
+    total_bytes = 0
+    for src, rel_dest in sources:
+        dest = target_dir / rel_dest
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        os.chmod(dest.parent, 0o700)
+        shutil.copy2(src, dest)
+        os.chmod(dest, 0o600)
+        size = dest.stat().st_size
+        total_bytes += size
+        copied_entries.append({"path": rel_dest, "bytes": size})
+
+    manifest = {
+        "createdAt": datetime.fromtimestamp(ts_val, tz=timezone.utc).isoformat(),
+        "appDataDir": _display_path(app_data_dir, home),
+        "cliDataDir": _display_path(cli_data_dir, home) if cli_data_dir else None,
+        "fileCount": len(copied_entries),
+        "totalBytes": total_bytes,
+        "files": copied_entries,
+    }
+    manifest_path = target_dir / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.chmod(manifest_path, 0o600)
+
+    return {
+        "backedUp": True,
+        "backupDir": _display_path(target_dir, home),
+        "backupAbsPath": str(target_dir),
+        "fileCount": len(copied_entries),
+        "totalBytes": total_bytes,
+        "files": [entry["path"] for entry in copied_entries],
+    }
+
+
 def _audit_risk_and_health(
     *,
     home: Path,
@@ -143,6 +305,7 @@ def _audit_risk_and_health(
     mcp_writable_perm: bool,
     telemetry: dict[str, Any],
     app_data_dir: Path,
+    cli_data_dir: Path | None = None,
     storage_sizes: dict[str, int],
     repos: list[dict[str, Any]],
     skip_process_check: bool,
@@ -243,6 +406,8 @@ def _audit_risk_and_health(
     db_count = sum(1 for _ in (app_data_dir / "conversations").glob("*.db")) if (app_data_dir / "conversations").is_dir() else 0
     brain_count = sum(1 for p in (app_data_dir / "brain").iterdir() if p.is_dir()) if (app_data_dir / "brain").is_dir() else 0
 
+    pt_telemetry = _inspect_powertools_telemetry(app_data_dir, cli_data_dir)
+
     return {
         "userSettings": safe_settings,
         "securityExposure": {
@@ -275,6 +440,7 @@ def _audit_risk_and_health(
             "brainDirCount": brain_count,
             "storageBloatThresholdBytes": storage_bloat_threshold_bytes,
             "storageBloatWarning": app_total > storage_bloat_threshold_bytes,
+            "powertoolsTelemetry": pt_telemetry,
         },
     }
 
@@ -439,14 +605,36 @@ def _build_recommendations(
             "surfaceLabel": "[全局规则面]",
             "summary": "Gemini 导出包滞后于最新私人资料或插件版本，建议在开发副本执行 `python3 scripts/export_gemini.py`。",
         })
+    pt_tel = risk_health["storage"].get("powertoolsTelemetry") or {}
     if risk_health["storage"]["storageBloatWarning"]:
         gb = round(risk_health["storage"]["totalBytes"] / (1024**3), 2)
+        bloat_summary = (
+            f"本地会话与脑图目录已占 {gb} GB（超 5 GB 阈值）：优先用无损 `agy conversations compact` 或清理可再生缓存；"
+            "执行高危 `agy conversations clean` 前必须先运行 `--backup-powertools` 备份。"
+        )
+        if pt_tel.get("overArchiveCap"):
+            bloat_summary += (
+                f" 当前累计约 {pt_tel['estimatedRequests']} 条请求（已超 Powertools "
+                f"{POWERTOOLS_ARCHIVE_MAX_REQUESTS} 条归档上限），删旧 `.db` 虽有冷备仍会减少实时面板历史费用。"
+            )
         p2.append({
             "kind": "storage_bloat",
             "target": risk_health["storage"]["appDataDir"],
             "surface": "client_runtime",
             "surfaceLabel": "[客户端运行面]",
-            "summary": f"本地会话与脑图目录已占 {gb} GB（超 5 GB 阈值），可执行标准项 `agy conversations compact` 或按需高危项 `agy conversations clean`。",
+            "summary": bloat_summary,
+        })
+    if pt_tel.get("overArchiveCap"):
+        p2.append({
+            "kind": "powertools_telemetry_guard",
+            "target": "agy-powertools",
+            "surface": "client_runtime",
+            "surfaceLabel": "[客户端运行面]",
+            "summary": (
+                f"Powertools 统计约 {pt_tel['estimatedRequests']} 条（超 {POWERTOOLS_ARCHIVE_MAX_REQUESTS} 条归档上限）："
+                "删除旧 `.db` 或执行 `agy conversations clean` 前必须先运行 `--backup-powertools` 备份，"
+                "且超出上限的早期费用在删库后仍会从实时面板消失。"
+            ),
         })
 
     for plg in plugins:

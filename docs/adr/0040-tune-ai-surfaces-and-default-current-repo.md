@@ -1,5 +1,7 @@
 # ADR-0040：tune-ai 确立三大调优面并默认纳入当前项目仓库
 
+> 状态：已采纳（2026-12-09）；其中存储瘦身与 Powertools 保护边界已由 [ADR-0041](0041-work-mode-skill-and-powertools-guard.md) 补充修订。
+
 修订 [ADR-0038](0038-tune-ai-skill.md) 中关于默认仅体检全局环境与未分面命名的部分。
 
 ## 背景与问题

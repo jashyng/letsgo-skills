@@ -38,6 +38,7 @@ EXPECTED_SKILLS = {
     "script-it",
     "help",
     "tune-ai",
+    "work-mode",
 }
 BASE_ROUTE = "../letsgo/references/language.md"
 EXPLICIT_ROUTES = (BASE_ROUTE,)
@@ -80,6 +81,13 @@ TUNE_AI_ROUTES = (
     "../letsgo/references/personal-context.md",
     "../letsgo/SKILL.md",
 )
+WORK_MODE_ROUTES = (
+    BASE_ROUTE,
+    "../letsgo/references/temp-capabilities.md",
+    "../letsgo/references/work-modes.md",
+    "../letsgo/references/personal-context.md",
+    "../letsgo/SKILL.md",
+)
 SKILL_ROUTE_MAP = {
     RULES_SKILL: (
         "references/language.md",
@@ -96,6 +104,7 @@ SKILL_ROUTE_MAP = {
     "script-it": SCRIPT_IT_ROUTES,
     "help": HELP_ROUTES,
     "tune-ai": TUNE_AI_ROUTES,
+    "work-mode": WORK_MODE_ROUTES,
 }
 # Paths and names that existed before the Antigravity-only consolidation and must not come back.
 LEGACY_PATTERNS = (
@@ -109,7 +118,7 @@ LEGACY_PATTERNS = (
         r"letsgo:(?:guide|hint-me|handle-it|matt-flow|ui-design|write-an-article)(?![A-Za-z0-9_-])"
         r"|(?<![A-Za-z0-9_-])(?:hint-me|handle-it|matt-flow|ui-design|write-an-article)(?![A-Za-z0-9_-])"
         r"|matt-route\.md|ui-route\.md|product/articles|仅隐式|长程托管|引导式|托管式"
-        r"|提示词回顾|后续路线|🎓引导|⌨️需你发送"
+        r"|提示词回顾|后续路线|🎓引导|⌨️需你发送|🙋需你发送"
     ),
 )
 RETIRED_MULTIHOST_PATHS = (

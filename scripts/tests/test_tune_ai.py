@@ -473,6 +473,94 @@ class TuneAiTests(unittest.TestCase):
         self.assertTrue(res["globalRules"]["personalAndGeminiExport"]["geminiExportStale"])
         self.assertTrue(res["riskAndHealth"]["storage"]["storageBloatWarning"])
 
+    def test_powertools_over_archive_cap_warns_while_keeping_clean_option(self) -> None:
+        self._write_config({"plugins": {}, "sidecars": {}, "userSettings": {}})
+        self._write_mcp({})
+
+        pt_dir = self.app_data / "plugin_data" / "agy-powertools"
+        pt_dir.mkdir(parents=True)
+        (pt_dir / "account-timeline.json").write_text('[{"email":"a@example.com","sinceMs":1700000000000}]', encoding="utf-8")
+        # Create > 20,000 events across db-events-cache.json to trigger Powertools archive cap warning
+        events = [{"id": f"evt-{i}", "timestampMs": 1700000000000 + i} for i in range(20005)]
+        (pt_dir / "db-events-cache.json").write_text(
+            json.dumps({"version": 4, "files": {"s1.db": {"stamp": "1", "events": events}}}),
+            encoding="utf-8",
+        )
+
+        with mock.patch.object(tune_ai, "STORAGE_BLOAT_THRESHOLD_BYTES", 100):
+            res = tune_ai.run_scan(self._base_args("--no-repo"))
+        self._assert_recommendation_surfaces(res)
+
+        pt_info = res["riskAndHealth"]["storage"]["powertoolsTelemetry"]
+        self.assertTrue(pt_info["present"])
+        self.assertEqual(pt_info["archiveCap"], 20000)
+        self.assertGreaterEqual(pt_info["estimatedRequests"], 20005)
+        self.assertTrue(pt_info["overArchiveCap"])
+
+        p2_items = res["recommendations"]["p2"]
+        bloat = next(i for i in p2_items if i["kind"] == "storage_bloat")
+        self.assertIn("agy conversations clean", bloat["summary"])
+        self.assertIn("--backup-powertools", bloat["summary"])
+        self.assertIn("20000", bloat["summary"].replace(",", ""))
+        self.assertTrue(any(i["kind"] == "powertools_telemetry_guard" for i in p2_items))
+
+        report_text = tune_ai.format_report(res)
+        self.assertIn("2 万归档上限", report_text)
+        self.assertIn("agy conversations clean", report_text)
+
+    def test_backup_powertools_telemetry_copies_core_and_legacy_with_private_perms(self) -> None:
+        # 1. 无 Powertools 文件时不创建空备份目录
+        empty_res = tune_ai.backup_powertools_telemetry(
+            home=self.home,
+            app_data_dir=self.app_data,
+            cli_data_dir=self.cli_data,
+            now_ts=self.now,
+        )
+        self.assertFalse(empty_res["backedUp"])
+        self.assertIsNone(empty_res["backupDir"])
+        self.assertFalse((self.home / "backups").exists())
+
+        # 2. 构造 app/cli 核心文件与旧版账本文件，通过 CLI --backup-powertools --json 触发
+        app_pt = self.app_data / "plugin_data" / "agy-powertools"
+        cli_pt = self.cli_data / "plugin_data" / "agy-powertools"
+        app_pt.mkdir(parents=True)
+        cli_pt.mkdir(parents=True)
+        (app_pt / "account-timeline.json").write_text('[{"email":"user@example.com","sinceMs":1}]', encoding="utf-8")
+        (app_pt / "usage-history-cache.json").write_text('[{"id":"r1"}]', encoding="utf-8")
+        (cli_pt / "db-events-cache.json").write_text('{"version":4,"files":{}}', encoding="utf-8")
+        (self.app_data / "token_usage_archive_v2.json").write_text('{"version":2}', encoding="utf-8")
+        (self.app_data / "pricing_ledger_v1.json").write_text('{"version":1}', encoding="utf-8")
+        ledgers = self.app_data / "account_ledgers"
+        ledgers.mkdir()
+        (ledgers / "u1.json").write_text('{"cost":12}', encoding="utf-8")
+
+        import io
+        from contextlib import redirect_stdout
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = tune_ai.main(self._base_args("--backup-powertools", "--json"))
+        self.assertEqual(rc, 0)
+        out = json.loads(buf.getvalue())
+        self.assertTrue(out["backedUp"])
+        bdir = Path(out["backupAbsPath"])
+        self.assertTrue(bdir.is_dir())
+        self.assertEqual(bdir.stat().st_mode & 0o777, 0o700)
+        for rel in (
+            "app/account-timeline.json",
+            "app/usage-history-cache.json",
+            "cli/db-events-cache.json",
+            "legacy/token_usage_archive_v2.json",
+            "legacy/pricing_ledger_v1.json",
+            "legacy/account_ledgers/u1.json",
+            "manifest.json",
+        ):
+            target = bdir / rel
+            self.assertTrue(target.is_file(), f"missing backup file: {rel}")
+            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        manifest = json.loads((bdir / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["fileCount"], 6)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,10 +1,10 @@
 # 编写 letsgo 插件
 
-本仓库是开发副本；用户通过 Antigravity CLI 或插件面板安装 `plugins/letsgo/`。仓库脚本只服务作者的校验、发布、本机同步与仓外 Gemini 导出。术语见 [GLOSSARY.md](../GLOSSARY.md)，核心决策见 [ADR-0017](adr/0017-minimal-plugin.md)、[ADR-0025](adr/0025-git-wrap-skill.md)、[ADR-0026](adr/0026-0.0.8-skills-update.md)、[ADR-0027](adr/0027-bare-xyz-versioning.md)、[ADR-0028](adr/0028-guide-skill-and-rules-update.md)、[ADR-0029](adr/0029-minimal-prompts-and-orchestrator-choice.md)、[ADR-0030](adr/0030-ui-design-skill.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0034](adr/0034-on-demand-disabled-capabilities.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)、[ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md)、[ADR-0038](adr/0038-tune-ai-skill.md)、[ADR-0039](adr/0039-guide-me-lightweight-hint-layer.md) 与 [ADR-0040](adr/0040-tune-ai-surfaces-and-default-current-repo.md)。
+本仓库是开发副本；用户通过 Antigravity CLI 或插件面板安装 `plugins/letsgo/`。仓库脚本只服务作者的校验、发布、本机同步与仓外 Gemini 导出。术语见 [GLOSSARY.md](../GLOSSARY.md)，核心决策见 [ADR-0017](adr/0017-minimal-plugin.md)、[ADR-0025](adr/0025-git-wrap-skill.md)、[ADR-0026](adr/0026-0.0.8-skills-update.md)、[ADR-0027](adr/0027-bare-xyz-versioning.md)、[ADR-0028](adr/0028-guide-skill-and-rules-update.md)、[ADR-0029](adr/0029-minimal-prompts-and-orchestrator-choice.md)、[ADR-0030](adr/0030-ui-design-skill.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0034](adr/0034-on-demand-disabled-capabilities.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)、[ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md)、[ADR-0038](adr/0038-tune-ai-skill.md)、[ADR-0039](adr/0039-guide-me-lightweight-hint-layer.md)、[ADR-0040](adr/0040-tune-ai-surfaces-and-default-current-repo.md)、[ADR-0041](adr/0041-work-mode-skill-and-powertools-guard.md) 与 [ADR-0042](adr/0042-orchestration-speedup-guide-me-and-personal-mcp-boundary.md)。
 
 ## 布局
 
-唯一的技能目录位于 `plugins/letsgo/skills/`，只含 14 个技能；根清单位于 `plugins/letsgo/plugin.json`：
+唯一的技能目录位于 `plugins/letsgo/skills/`，只含 15 个技能；根清单位于 `plugins/letsgo/plugin.json`：
 
 ```text
 plugins/letsgo/
@@ -19,6 +19,7 @@ plugins/letsgo/
     │       ├── routes/         按需求领域读取的工程交付与界面设计路线
     │       ├── orchestration.md 供 letsgo（按需路由）、guide-me 与 try-swarm 共用的实施形态与极简提示词规范
     │       ├── swarm-ops.md    供 letsgo（按需路由）与 try-swarm 共用的原生 /swarm 协作约定
+    │       ├── work-modes.md   供 work-mode 读取的 11 个标准工作模式目录与现场评估规范
     │       └── stepping/       步进专用规则
     ├── stepping-begin/         显式技能：建立步进会话（默认仅变动步骤，--full 含只读）
     ├── stepping-doit/
@@ -32,10 +33,11 @@ plugins/letsgo/
     ├── context-viewer/         显式技能：只读查看上下文窗口、压缩次数、缓存命中率与模型（`scripts/context_viewer.py` 复用 `letsgo/scripts/telemetry_pb.py`）
     ├── script-it/              显式技能：完成任务并沉淀健壮、参数化、可复用的脚本
     ├── help/                   显式技能：实时输出极简版插件规则、术语、技能与流程速览
-    └── tune-ai/                显式技能：按三大调优面执行客户端只读体检与分级授权调优，默认含当前项目仓库（`scripts/tune_ai.py` 协调 `_config_scan.py`、`_telemetry_scan.py`、`_audit.py` 并复用 `telemetry_pb.py`）
+    ├── tune-ai/                显式技能：按三大调优面执行客户端只读体检与分级授权调优，默认含当前项目仓库（`scripts/tune_ai.py` 协调 `_config_scan.py`、`_telemetry_scan.py`、`_audit.py` 并复用 `telemetry_pb.py`）
+    └── work-mode/              显式技能：按工作模式与本机实况现场评估，极简预览确认后批量启停插件与全局 MCP
 ```
 
-- 一条规则只写在 `letsgo/references/` 的一个文件里，其他文件链接它；显式技能以 `../letsgo/references/...` 引用（`advance/` 与 `routes/` 供 `guide-me` 读取，`orchestration.md` 供 `letsgo`、`guide-me` 与 `try-swarm` 共用，`swarm-ops.md` 供 `letsgo` 与 `try-swarm` 共用）。`SKILL.md` 保持简短。
+- 一条规则只写在 `letsgo/references/` 的一个文件里，其他文件链接它；显式技能以 `../letsgo/references/...` 引用（`advance/` 与 `routes/` 供 `guide-me` 读取，`orchestration.md` 供 `letsgo`、`guide-me` 与 `try-swarm` 共用，`swarm-ops.md` 供 `letsgo` 与 `try-swarm` 共用，`work-modes.md` 供 `work-mode` 读取）。`SKILL.md` 保持简短。
 - 不使用符号链接，也不包含任何多端历史清单（`.claude-plugin/`、`.codex-plugin/`、`.antigravity-plugin/`、`marketplace.json`）与 Codex `agents/openai.yaml`。
 
 ## 命名与调用
@@ -43,7 +45,7 @@ plugins/letsgo/
 | 技能 | `name` | 调用 |
 | --- | --- | --- |
 | `letsgo` | `letsgo` | 隐式：无 `disable-model-invocation`，设 `disable-slash-command: true` 从 `/` 菜单隐藏 |
-| `stepping-*`、`take-notes`、`cad-qto`、`guide-me`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`、`tune-ai` | `letsgo:<目录名>` | 显式：`disable-model-invocation: true`，写作 `/letsgo:<目录名>` |
+| `stepping-*`、`take-notes`、`cad-qto`、`guide-me`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`、`tune-ai`、`work-mode` | `letsgo:<目录名>` | 显式：`disable-model-invocation: true`，写作 `/letsgo:<目录名>` |
 
 Antigravity 不会在技能 `name` 前自动拼接插件名，因此显式技能保留 `letsgo:` 命名空间前缀以提供 `/letsgo:<名称>` 调用形式。`agy plugin validate plugins/letsgo` 正常通过；带 `--strict` 参数时会因 `name` 与目录名不一致报预期警告。
 

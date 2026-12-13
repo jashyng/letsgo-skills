@@ -5,7 +5,7 @@
 ## Language
 
 **letsgo 插件**:
-本仓库发布的唯一插件，只含 14 个技能：隐式的 `letsgo` 与显式的 `stepping-begin`、`stepping-doit`、`stepping-finish`、`take-notes`、`cad-qto`、`guide-me`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`、`tune-ai`，均位于 `plugins/letsgo/skills/` 目录。
+本仓库发布的唯一插件，只含 15 个技能：隐式的 `letsgo` 与显式的 `stepping-begin`、`stepping-doit`、`stepping-finish`、`take-notes`、`cad-qto`、`guide-me`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`、`tune-ai`、`work-mode`，均位于 `plugins/letsgo/skills/` 目录。
 _Avoid_: 技能包、skill 集合
 
 **Gemini 导出包**:
@@ -100,7 +100,7 @@ _Avoid_: 检查点、审批点
 _Avoid_: 引导式、托管式
 
 **回复提示**:
-在答复结尾以独立代码块提供的 1～3 条极简答复选项（至少 1 条，不凑数），第 1 条为 `⭐推荐`，按需标 `💡引导`／`🤖托管`／`🙋需你发送`。
+在答复结尾以独立代码块提供的 1～3 条极简答复选项（至少 1 条，不凑数），第 1 条为 `⭐推荐`，原生命令标 `⚡原生命令`，同会话按需标 `💡引导`／`🤖托管`；含 `可隐式` 技能时主提示优先显式调用并紧附 1 行可复制自然语言等价代码块。
 
 **代跑授权**:
 用户在停点选用 `🤖托管` 回复提示后授予的仅显式技能代跑许可；在本次 `guide-me` 需求内持续有效，改选任一 `💡引导` 选项即撤销，再次调用 `/letsgo:guide-me` 时清零。
@@ -177,6 +177,10 @@ _Avoid_: 环境画像、本机快照、自动静默清理
 **调优面**:
 `tune-ai` 体检与调优所划分的三个正交维度：客户端运行面、全局规则面与仓库规则面。
 _Avoid_: 优化层、配置面
+
+**工作模式**:
+对应显式技能 `work-mode`（`/letsgo:work-mode`）：按阶段性工作重心结合本机实装状态切换常驻插件与全局 MCP 的工作台配置，共定义 11 个标准模式（`纯净模式`、`Web 前端模式`、`服务端模式`、`iOS 开发模式`、`Android 开发模式`、`Flutter 开发模式`、`移动全端模式`、`文档办公模式`、`工程设计模式`、`网络运维模式`、`AI 研发模式`），支持组合与自然语言映射。
+_Avoid_: profile、环境画像
 
 **客户端运行面**:
 `tune-ai` 的第一个调优面：面向当前宿主客户端运行态，涵盖已装插件、全局独立技能、全局 MCP、客户端权限配置、近期会话遥测、4× 配额风险与本地存储。

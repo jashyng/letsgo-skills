@@ -26,6 +26,7 @@ from _audit import (  # noqa: E402
     _audit_risk_and_health,
     _build_recommendations,
     _measure_storage_sizes,
+    backup_powertools_telemetry,
 )
 from _config_scan import (  # noqa: E402
     RULES_BUDGET_TOKENS,
@@ -46,16 +47,17 @@ from _telemetry_scan import (  # noqa: E402
     _collect_sessions,
 )
 
-__all__ = ["format_report", "main", "parse_frontmatter", "run_scan"]
+__all__ = ["backup_powertools_telemetry", "format_report", "main", "parse_frontmatter", "run_scan"]
 
 
-def run_scan(argv: list[str] | None = None) -> dict[str, Any]:
-    """执行只读扫描并返回完整调优诊断 JSON 数据。"""
+def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="只读扫描 Antigravity 客户端运行面、全局规则面与仓库规则面，输出调优诊断数据")
     parser.add_argument("--days", type=int, default=DEFAULT_WINDOW_DAYS, help="统计最近 N 天的会话遥测（默认 30）")
     parser.add_argument("--repo", "--repos", nargs="*", action="append", default=None, dest="repo_groups", help="在默认当前仓库基础上追加指定仓库规则面（零参取当前仓）")
     parser.add_argument("--no-repo", action="store_true", help="跳过默认当前项目仓库（单独使用仅扫客户端运行面与全局规则面，配合 --repo 仅扫指定仓库）")
     parser.add_argument("--json", action="store_true", dest="as_json", help="输出结构化 JSON")
+    parser.add_argument("--backup-powertools", action="store_true", help="仅备份 Powertools 核心统计缓存与历史账本至 ~/backups/，不运行完整体检")
+    parser.add_argument("--backup-dir", help="覆盖 --backup-powertools 输出目录")
     parser.add_argument("--home", help="覆盖用户家目录（仅测试或隔离分析用）")
     parser.add_argument("--config-dir", help="覆盖 ~/.gemini/config 目录")
     parser.add_argument("--app-data-dir", help="覆盖 ~/.gemini/antigravity 目录")
@@ -64,11 +66,10 @@ def run_scan(argv: list[str] | None = None) -> dict[str, Any]:
     parser.add_argument("--agents-dir", help="覆盖 ~/.agents 目录")
     parser.add_argument("--now", type=float, default=None, help="覆盖当前时间戳（epoch 秒）")
     parser.add_argument("--skip-process-check", action="store_true", help="跳过 ps 进程检查")
-    args = parser.parse_args(argv)
+    return parser
 
-    if args.days < 1:
-        raise ValueError("--days 必须 >= 1")
 
+def _resolve_base_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, Path, Path, Path]:
     home = Path(args.home).expanduser().resolve() if args.home else Path.home().resolve()
     config_dir = Path(args.config_dir).expanduser().resolve() if args.config_dir else home / ".gemini" / "config"
     if args.app_data_dir:
@@ -80,6 +81,17 @@ def run_scan(argv: list[str] | None = None) -> dict[str, Any]:
     cli_data_dir = Path(args.cli_data_dir).expanduser().resolve() if args.cli_data_dir else home / ".gemini" / "antigravity-cli"
     gemini_md_path = Path(args.gemini_md).expanduser().resolve() if args.gemini_md else home / ".gemini" / "GEMINI.md"
     agents_dir = Path(args.agents_dir).expanduser().resolve() if args.agents_dir else home / ".agents"
+    return home, config_dir, app_data_dir, cli_data_dir, gemini_md_path, agents_dir
+
+
+def run_scan(argv: list[str] | None = None) -> dict[str, Any]:
+    """执行只读扫描并返回完整调优诊断 JSON 数据。"""
+    args = _build_arg_parser().parse_args(argv)
+
+    if args.days < 1:
+        raise ValueError("--days 必须 >= 1")
+
+    home, config_dir, app_data_dir, cli_data_dir, gemini_md_path, agents_dir = _resolve_base_dirs(args)
     now_ts = args.now if args.now is not None else time.time()
 
     cfg = _safe_read_json(config_dir / "config.json")
@@ -117,7 +129,7 @@ def run_scan(argv: list[str] | None = None) -> dict[str, Any]:
     risk_health = _audit_risk_and_health(
         home=home, cfg=cfg, plugins=plugins, global_mcps=global_mcps,
         mcp_broad_perm=mcp_broad_perm, mcp_writable_perm=mcp_writable_perm, telemetry=telemetry,
-        app_data_dir=app_data_dir, storage_sizes=storage_sizes,
+        app_data_dir=app_data_dir, cli_data_dir=cli_data_dir, storage_sizes=storage_sizes,
         repos=repos, skip_process_check=args.skip_process_check,
         storage_bloat_threshold_bytes=STORAGE_BLOAT_THRESHOLD_BYTES,
     )
@@ -240,6 +252,12 @@ def format_report(payload: dict[str, Any]) -> str:
     else:
         repo_desc = "未纳入"
 
+    pt = st.get("powertoolsTelemetry") or {}
+    pt_note = (
+        f" · Powertools {pt['estimatedRequests']} 条（超 2 万归档上限，删库前须备份）"
+        if pt.get("overArchiveCap")
+        else ""
+    )
     lines = [
         "🩺 Antigravity 客户端只读体检概览",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
@@ -247,7 +265,7 @@ def format_report(payload: dict[str, Any]) -> str:
         f"1. 常驻载荷：隐式技能 {rl['implicitSkillsCount']} 个（{rl['implicitSkillDescBytes']}B）· 常驻规则 {rl['autoLoadedRulesEstTokens']}/{rl['rulesBudgetTokens']} tokens（{rl['rulesBudgetPercent']}%）· 启用 MCP {rl['enabledMcpCount']} 个（{rl['enabledMcpToolCount']} 工具）· 同步 Hook {rl['enabledHooksCount']} 个",
         f"2. 使用画像：{win_note} · 高频仓库：{top_ws} · 常用技能：{top_sk}",
         f"3. 效率与配额：首轮基线中位 {init_tok} · 累计压缩 {cs['totalCompactions']} 次 · 平均缓存命中 {hit_pct} · 自定义 Agents {rl['customAgentsCount']} 个",
-        f"4. 本地存储：{st['appDataDir']} 共 {_fmt_bytes(st['totalBytes'])}（brain {_fmt_bytes(st['brainBytes'])} / conversations {_fmt_bytes(st['conversationsBytes'])}，{st['sessionDbCount']} DB）",
+        f"4. 本地存储：{st['appDataDir']} 共 {_fmt_bytes(st['totalBytes'])}（brain {_fmt_bytes(st['brainBytes'])} / conversations {_fmt_bytes(st['conversationsBytes'])}，{st['sessionDbCount']} DB）{pt_note}",
     ]
 
     for section, title in (("p0", "【P0 风险与敞口】"), ("p1", "【P1 省流提速（推荐转临时能力）】"), ("p2", "【P2 规则按需化与存储】")):
@@ -271,12 +289,31 @@ def format_report(payload: dict[str, Any]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = argv if argv is not None else sys.argv[1:]
     try:
-        payload = run_scan(argv)
+        args = _build_arg_parser().parse_args(raw_argv)
+        if args.backup_powertools:
+            home, _, app_data_dir, cli_data_dir, _, _ = _resolve_base_dirs(args)
+            backup_root = Path(args.backup_dir) if args.backup_dir else None
+            res = backup_powertools_telemetry(
+                home=home,
+                app_data_dir=app_data_dir,
+                cli_data_dir=cli_data_dir,
+                backup_root=backup_root,
+                now_ts=args.now,
+            )
+            if args.as_json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            elif res["backedUp"]:
+                print(f"Powertools 统计已备份至：{res['backupDir']}（{res['fileCount']} 份，{_fmt_bytes(res['totalBytes'])}）")
+            else:
+                print("未发现 Powertools 统计或历史账本文件，已跳过备份。")
+            return 0
+        payload = run_scan(raw_argv)
     except Exception as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return 1
-    if "--json" in (argv if argv is not None else sys.argv[1:]):
+    if args.as_json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         print(format_report(payload))

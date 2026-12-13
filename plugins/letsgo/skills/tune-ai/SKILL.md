@@ -1,7 +1,7 @@
 ---
 name: "letsgo:tune-ai"
 description: 仅在显式调用时，覆盖客户端运行面、全局规则面与仓库规则面（默认含当前项目仓库，支持 --repo 追加与 --no-repo 跳过）执行只读体检与分级授权调优。
-argument-hint: "[--days <N>] [--repo [<路径>...]] [--no-repo]"
+argument-hint: "[--days <N>] [--repo [<路径>...]] [--no-repo] [--backup-powertools]"
 disable-model-invocation: true
 ---
 
@@ -28,8 +28,8 @@ disable-model-invocation: true
    python3 -B "<本技能目录>/scripts/tune_ai.py" --json [参数]
    ```
 3. **分面语义审计与方案设计**：
-   - **`客户端运行面`**：`opaque_runtime_review`（含 Hook／Sidecar 插件）交由用户核对去留，`zero_load_explicit`（零常驻纯显式插件）保留不禁用；低频有载荷常驻项（`downgrade_to_temp`）建议降级为临时能力（`disable`），`letsgo` 核心豁免，健康禁用项静默保留；高权限提速组合（`neutral_info`）作中性提示，仅在叠加风险放大器（`high_risk`）时列为 `P0` 待改项；同时核查 `standaloneSkills`、失效 MCP、4× 自定义 `agents/` 调用与超 5 GB 存储。
-   - **`全局规则面`与`仓库规则面`**：精读 `~/.gemini/GEMINI.md` 与已纳入仓库的白名单 AI 文件，按三层漏斗设计重构——① 剔除模型默认具备的无操作废话与跨层重复（含仓库与全局的重复章节）；② 将长篇分支细则下沉至 `~/.agents/rules/<主题>.md`（或仓库内按需参考文档），顶层只留单行触发条件与纯路径指针（避免启动即展开的 `@[label](path)` 语法）；③ 低频多步操作建议迁为显式技能。发现 `GEMINI.md` 混入私人主机、SSH、域名或默认产出路径时建议迁入 `~/.agents/letsgo/personal/`；脚本提示 `geminiExportStale` 时附 1 行重跑 `python3 scripts/export_gemini.py` 提醒。
+   - **`客户端运行面`**：`opaque_runtime_review`（含 Hook／Sidecar 插件）交由用户核对去留，`zero_load_explicit`（零常驻纯显式插件）保留不禁用；低频有载荷常驻项（`downgrade_to_temp`）建议降级为临时能力（`disable`），`letsgo` 核心豁免，健康禁用项静默保留；高权限提速组合（`neutral_info`）作中性提示，仅在叠加风险放大器（`high_risk`）时列为 `P0` 待改项；同时核查 `standaloneSkills`、失效 MCP、4× 自定义 `agents/` 调用、超 5 GB 存储与 Powertools 2 万条归档上限预警（优先无损瘦身，`clean` 须前置备份）。
+   - **`全局规则面`与`仓库规则面`**：精读 `~/.gemini/GEMINI.md` 与已纳入仓库的白名单 AI 文件，按三层漏斗设计重构——① 剔除模型默认具备的无操作废话与跨层重复（含仓库与全局的重复章节）；② 将长篇分支细则下沉至 `~/.agents/rules/<主题>.md`（或仓库内按需参考文档），顶层只留单行触发条件与纯路径指针（避免启动即展开的 `@[label](path)` 语法）；③ 低频多步操作建议迁为显式技能。同步核查遥测/费用统计防删护栏；发现 `GEMINI.md` 混入私人主机、SSH、域名或默认产出路径时建议迁入 `~/.agents/letsgo/personal/`；脚本提示 `geminiExportStale` 时附 1 行重跑 `python3 scripts/export_gemini.py` 提醒。
 4. **输出分级报告并停在四档授权门禁**：
    - **范围行与 4 行健康仪表盘**：首行标明本次覆盖的调优面与纳入仓库（含非 Git 目录退回或被拒绝的家目录提示）；随后 4 行依次汇总① 常驻载荷与 `20k` 规则预算占比（含插件与独立技能）、② 统计窗口、高频工作区与常用技能/MCP 分布、③ 首轮基线上下文、压缩率、缓存命中率与模型/配额状态、④ 本地存储占用。
    - **带调优面标签的分级清单（每条附实测数据证据）**：按 `P0 风险与 4× 扣费止损`、`P1 省流提速（转临时能力）`、`P2 规则按需化重构（含拆分映射）与存储瘦身`、`✅ 建议保持常驻与盲区核对项` 分组，每条冠以 `[客户端运行面]`、`[全局规则面]` 或 `[仓库规则面:<仓名>]`。
@@ -44,7 +44,7 @@ disable-model-invocation: true
 **完成条件**：仅改动用户明确授权的调优面与条目，所有修改文件提前备份且校验完整，并以相同范围参数复跑只读脚本核对前后常驻载荷差值。
 
 1. **分级动作权限**：
-   - **标准项可直接代执行**：`agy plugin disable/enable <目录名>`、`agy mcp disable/enable <名称>`、重构 `~/.gemini/GEMINI.md` 与 `~/.agents/rules/*.md`、按授权调整目标仓库白名单 AI 文件、无损压缩 `agy conversations compact`。
-   - **高危项默认只输出命令，经用户点名二次确认后代执行**：`agy plugin uninstall`、`agy mcp remove`、`agy conversations clean`、修改 `config.json` 中全局权限或沙箱开关。
+   - **标准项可直接代执行**：`agy plugin disable/enable <目录名>`、`agy mcp disable/enable <名称>`、重构 `~/.gemini/GEMINI.md` 与 `~/.agents/rules/*.md`、按授权调整目标仓库白名单 AI 文件、无损压缩 `agy conversations compact`，以及单独执行 `python3 -B "<本技能目录>/scripts/tune_ai.py" --backup-powertools` 备份费用统计。
+   - **高危项默认只输出命令，经用户点名二次确认后代执行**：`agy plugin uninstall`、`agy mcp remove`、`agy conversations clean`（执行前强制先跑 `--backup-powertools` 备份，超 2 万条时须明示实时费用面板仍会减少早期记录）、修改 `config.json` 中全局权限或沙箱开关。
 2. **备份与原子替换**：按[变更安全](../letsgo/references/change-safety.md)，改写任何文件前先将原文件按来源相对路径备份至 `~/backups/tune-ai-<YYYYMMDD-HHMMSS>/`（权限 `0700`），写入后校验文件可读、相对路径与指针完整；失败立即恢复备份并报告。
 3. **收尾复核**：以阶段 1 相同范围参数重新运行 `python3 -B "<本技能目录>/scripts/tune_ai.py"`，按调优面汇总实际变更项、优化前后常驻载荷差值、备份路径、需新开会话生效提醒与尚未执行的高危建议命令。

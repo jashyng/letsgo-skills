@@ -289,7 +289,7 @@ class PluginValidationTests(unittest.TestCase):
         self.assertRejected("git-wrap: must be explicit-only")
 
     def test_new_skills_must_be_explicit_and_link_required_routes(self) -> None:
-        for skill in ("context-viewer", "script-it", "help", "tune-ai"):
+        for skill in ("context-viewer", "script-it", "help", "tune-ai", "work-mode"):
             with self.subTest(explicit=skill):
                 rel = f"{SKILLS}/{skill}/SKILL.md"
                 path = self.fixture / rel
@@ -315,6 +315,11 @@ class PluginValidationTests(unittest.TestCase):
             ("tune-ai", "(../letsgo/references/file-paths.md)", "../letsgo/references/file-paths.md"),
             ("tune-ai", "(../letsgo/references/personal-context.md)", "../letsgo/references/personal-context.md"),
             ("tune-ai", "(../letsgo/SKILL.md)", "../letsgo/SKILL.md"),
+            ("work-mode", "(../letsgo/references/language.md)", "../letsgo/references/language.md"),
+            ("work-mode", "(../letsgo/references/temp-capabilities.md)", "../letsgo/references/temp-capabilities.md"),
+            ("work-mode", "(../letsgo/references/work-modes.md)", "../letsgo/references/work-modes.md"),
+            ("work-mode", "(../letsgo/references/personal-context.md)", "../letsgo/references/personal-context.md"),
+            ("work-mode", "(../letsgo/SKILL.md)", "../letsgo/SKILL.md"),
         )
         for skill, target, route in route_cases:
             with self.subTest(skill=skill, route=route):
@@ -381,6 +386,7 @@ class PluginValidationTests(unittest.TestCase):
             "后续路线",
             "🎓引导",
             "⌨️需你发送",
+            "🙋需你发送",
         )
         for token in cases:
             with self.subTest(token=token):
@@ -633,11 +639,11 @@ class PluginValidationTests(unittest.TestCase):
         self.assertRejected(f"duplicate telemetry definition in {SKILLS}/context-viewer/scripts/context_viewer.py")
 
     def test_skill_count_drift_in_docs_is_rejected(self) -> None:
-        self.edit("docs/compatibility.md", "不导出 13 个显式子技能", "不导出 12 个显式子技能")
-        self.assertRejected("docs/compatibility.md: explicit skill count 12 does not match 13")
+        self.edit("docs/compatibility.md", "不导出 14 个显式子技能", "不导出 12 个显式子技能")
+        self.assertRejected("docs/compatibility.md: explicit skill count 12 does not match 14")
 
-        self.edit("GLOSSARY.md", "只含 14 个技能", "只含 12 个技能")
-        self.assertRejected("GLOSSARY.md: total skill count 12 does not match 14")
+        self.edit("GLOSSARY.md", "只含 15 个技能", "只含 12 个技能")
+        self.assertRejected("GLOSSARY.md: total skill count 12 does not match 15")
 
     def test_payload_budgets_and_script_line_limits_are_enforced(self) -> None:
         self.append(f"{SKILLS}/help/SKILL.md", "\n" + ("a" * 9000))

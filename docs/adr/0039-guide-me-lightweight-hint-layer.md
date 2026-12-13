@@ -1,6 +1,6 @@
 # ADR-0039：hint-me 更名为 guide-me，并改为现场评估优先的轻量提示层
 
-> 状态：已采纳（2026-12-06），计划发布为 `0.0.26`。
+> 状态：已采纳（2026-12-06），计划发布为 `0.0.26`；其中 `🙋需你发送` 标签及 `可隐式` 提示写法已由 [ADR-0042](0042-orchestration-speedup-guide-me-and-personal-mcp-boundary.md) 修订。
 
 修订 [ADR-0037](0037-hint-me-replaces-guide-me-and-handle-it.md) 中关于技能名、首次回复分析与后续路线、2～3 个回复提示、`🎓`／`⌨️` 标签、`（路线 k/N）` 首行、提示词回顾、能力说明行与 `kickoff.md` 交接的部分；技能总数保持 14 个。
 
