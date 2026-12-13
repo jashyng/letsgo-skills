@@ -133,7 +133,7 @@ RETIRED_MULTIHOST_PATHS = (
 RETIRED_TERMS = (
     "任务流程", "流程阶段", "流程环节", "需求类型", "类型分组", "交付方式", "分类行", "技能登记表",
     "验证深度", "验证选定", "开始实施", "实施申请", "开工清障", "目标定位", "需求审议", "方案共定",
-    "方案先行", "插件设计原则",
+    "方案先行", "插件设计原则", "环境画像", "技能包",
 )
 LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 ANCHOR_LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -151,6 +151,7 @@ DUPLICATE_VARINT_RE = re.compile(r"^def\s+_?read_varint\s*\(", re.MULTILINE)
 SKILL_MD_MAX_BYTES = 8192
 REFERENCE_MD_MAX_BYTES = 12288
 PLUGIN_PY_MAX_LINES = 800
+BUDGET_WARN_RATIO = 0.92
 SKILL_MENTION_PATTERNS = tuple(
     (skill, re.compile(rf"(?<![A-Za-z0-9_:-]){re.escape(skill)}(?![A-Za-z0-9_:-])"))
     for skill in sorted(EXPECTED_SKILLS)
@@ -806,26 +807,49 @@ def check_telemetry_ssot(errors: list[str], root: Path = ROOT) -> None:
                 )
 
 
-def check_payload_budgets(errors: list[str], root: Path = ROOT) -> None:
-    """Enforce SKILL.md, references/*.md byte budgets and plugin Python script line caps."""
+def _collect_budget_metrics(root: Path = ROOT) -> list[tuple[str, int, int, str]]:
+    """Collect (relative_path, current_value, hard_limit, unit) for budgeted files."""
     _, skills = _plugin_paths(root)
+    metrics: list[tuple[str, int, int, str]] = []
     for skill_md in sorted(skills.glob("*/SKILL.md")):
-        size = skill_md.stat().st_size
-        if size > SKILL_MD_MAX_BYTES:
-            errors.append(f"{skill_md.relative_to(root)} exceeds {SKILL_MD_MAX_BYTES} bytes limit ({size} bytes)")
+        metrics.append((str(skill_md.relative_to(root)), skill_md.stat().st_size, SKILL_MD_MAX_BYTES, "bytes"))
     refs_dir = skills / RULES_SKILL / "references"
     if refs_dir.is_dir():
         for ref_md in sorted(refs_dir.rglob("*.md")):
-            size = ref_md.stat().st_size
-            if size > REFERENCE_MD_MAX_BYTES:
-                errors.append(f"{ref_md.relative_to(root)} exceeds {REFERENCE_MD_MAX_BYTES} bytes limit ({size} bytes)")
+            metrics.append((str(ref_md.relative_to(root)), ref_md.stat().st_size, REFERENCE_MD_MAX_BYTES, "bytes"))
     for py_path in sorted(skills.glob("*/scripts/*.py")):
         line_count = len(py_path.read_text(encoding="utf-8").splitlines())
-        if line_count > PLUGIN_PY_MAX_LINES:
-            errors.append(f"{py_path.relative_to(root)} exceeds {PLUGIN_PY_MAX_LINES} lines limit ({line_count} lines)")
+        metrics.append((str(py_path.relative_to(root)), line_count, PLUGIN_PY_MAX_LINES, "lines"))
+    return metrics
 
 
-def validate_repo(root: Path = ROOT) -> list[str]:
+def check_payload_budgets(errors: list[str], root: Path = ROOT) -> None:
+    """Enforce SKILL.md, references/*.md byte budgets and plugin Python script line caps."""
+    for rel, value, limit, unit in _collect_budget_metrics(root):
+        if value > limit:
+            errors.append(f"{rel} exceeds {limit} {unit} limit ({value} {unit})")
+
+
+def check_budget_warnings(root: Path = ROOT) -> list[str]:
+    """Warn when budgeted plugin or governance docs reach >= 92% of their hard limits."""
+    metrics = _collect_budget_metrics(root)
+    for rel, limit in (
+        ("CHANGELOG.md", changelog_guard.CHANGELOG_MAX_BYTES),
+        ("docs/compatibility.md", changelog_guard.COMPATIBILITY_MAX_BYTES),
+    ):
+        path = root / rel
+        if path.is_file():
+            metrics.append((rel, path.stat().st_size, limit, "bytes"))
+
+    warnings: list[str] = []
+    for rel, value, limit, unit in metrics:
+        warn_at = int(limit * BUDGET_WARN_RATIO)
+        if warn_at <= value <= limit:
+            warnings.append(f"[WARN] {rel} is approaching budget ({value}/{limit} {unit})")
+    return warnings
+
+
+def validate_repo(root: Path = ROOT, *, include_shellcheck: bool = True) -> list[str]:
     """Run all structural and governance checks against the given repository root."""
     errors: list[str] = []
     check_manifests(errors, root)
@@ -837,14 +861,19 @@ def validate_repo(root: Path = ROOT) -> list[str]:
     check_payload_budgets(errors, root)
     check_governance_docs(errors, root)
     check_repo_docs(errors, root)
-    check_shell_scripts(errors, root)
+    if include_shellcheck:
+        check_shell_scripts(errors, root)
     return errors
 
 
 def main(root: Path = ROOT) -> int:
-    warning = check_git_hooks_warning(root)
-    if warning:
-        print(warning, file=sys.stderr)
+    warnings: list[str] = []
+    hook_warning = check_git_hooks_warning(root)
+    if hook_warning:
+        warnings.append(hook_warning)
+    warnings.extend(check_budget_warnings(root))
+    for warn in warnings:
+        print(warn, file=sys.stderr)
     errors = validate_repo(root)
     if errors:
         print("\n".join(f"ERROR: {e}" for e in errors))

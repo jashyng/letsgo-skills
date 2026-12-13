@@ -74,6 +74,7 @@ agy plugin list | grep -F 'letsgo'
 - **临时启停与热重载边界（2026-12-01 实测）**：
   - `agy plugin enable/disable <dir>` 写入 `config.json` 并保留已有键，运行中桌面客户端无需重启即可感知状态；
   - `agy mcp enable/disable <name>` 立即更新 `mcp_config.json`，但当前会话单轮内已注入模型的工具清单冻结（例如启用 `markitdown` 后同轮调用 `call_mcp_tool` 会报未启用）；启用后如当前轮尚无新 MCP 工具声明，先完成前置工作并引导用户进入下一轮、从面板刷新或新开会话。
+- **会话目录边界与 Powertools 归档上限（2026-12-14 实测）**：`agy conversations list/clean/compact` 默认管理 CLI 会话目录（`~/.gemini/antigravity-cli/conversations/`），桌面端会话库位于 `~/.gemini/antigravity/conversations/`；`agy-powertools` 汇总两处并受 `usage-history-cache.json` 90 天 / `20,000` 条上限约束，删除超限旧 `.db` 即使已前置冷备仍会使实时面板缺少对应早期费用。
 
 ### 历史迁移记录
 

@@ -39,8 +39,8 @@ class PluginValidationTests(unittest.TestCase):
         for name in ("GLOSSARY.md", "README.md", "AGENTS.md", "CHANGELOG.md"):
             shutil.copy2(ROOT / name, self.fixture / name)
 
-    def run_validation(self) -> list[str]:
-        return validate.validate_repo(self.fixture)
+    def run_validation(self, *, include_shellcheck: bool = False) -> list[str]:
+        return validate.validate_repo(self.fixture, include_shellcheck=include_shellcheck)
 
     def run_cli_validate(self, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -83,7 +83,7 @@ class PluginValidationTests(unittest.TestCase):
             stream.write(text)
 
     def test_valid_plugin_passes(self) -> None:
-        self.assertEqual(self.run_validation(), [])
+        self.assertEqual(self.run_validation(include_shellcheck=True), [])
 
     def test_cli_entrypoint_reports_ok_and_errors(self) -> None:
         ok_res = self.run_cli_validate()
@@ -338,8 +338,16 @@ class PluginValidationTests(unittest.TestCase):
         self.assertRejected("broken link")
 
     def test_retired_process_term_is_rejected(self) -> None:
-        self.append(f"{SKILLS}/letsgo/references/output.md", "\n按任务流程处理。\n")
-        self.assertRejected("retired process term")
+        rel = f"{SKILLS}/letsgo/references/output.md"
+        path = self.fixture / rel
+        original = path.read_text(encoding="utf-8")
+        for term in ("任务流程", "环境画像", "技能包"):
+            with self.subTest(term=term):
+                try:
+                    self.append(rel, f"\n按{term}处理。\n")
+                    self.assertRejected(f"retired process term in {rel}: {term}")
+                finally:
+                    path.write_text(original, encoding="utf-8")
 
     def test_old_skill_reference_is_rejected(self) -> None:
         self.append(f"{SKILLS}/letsgo/references/personal-context.md", "\n请调用 letsgo:personal。\n")
@@ -654,6 +662,20 @@ class PluginValidationTests(unittest.TestCase):
 
         self.append(f"{SKILLS}/cad-qto/scripts/cad_qto.py", "\n" + ("\n".join("# pad" for _ in range(500))))
         self.assertRejected(f"{SKILLS}/cad-qto/scripts/cad_qto.py exceeds {validate.PLUGIN_PY_MAX_LINES} lines limit")
+
+    def test_budget_soft_warnings_are_emitted_without_failing(self) -> None:
+        help_path = self.fixture / f"{SKILLS}/help/SKILL.md"
+        cur_size = help_path.stat().st_size
+        pad_needed = int(validate.SKILL_MD_MAX_BYTES * 0.94) - cur_size
+        self.assertGreater(pad_needed, 0)
+        self.append(f"{SKILLS}/help/SKILL.md", "\n" + ("a" * pad_needed))
+        warnings = validate.check_budget_warnings(self.fixture)
+        self.assertTrue(any(f"{SKILLS}/help/SKILL.md is approaching budget" in w for w in warnings))
+
+        res = self.run_cli_validate(env={"PATH": ""})
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(res.stdout.strip(), "VALIDATION_OK")
+        self.assertIn(f"{SKILLS}/help/SKILL.md is approaching budget", res.stderr)
 
 
 class SimpleYamlParserTests(unittest.TestCase):

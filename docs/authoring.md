@@ -71,7 +71,7 @@ Antigravity 不会在技能 `name` 前自动拼接插件名，因此显式技能
 - **本地提交自动门禁**：首次克隆仓库运行 `git config core.hooksPath .githooks` 启用 `.githooks/pre-commit`；每次 `git commit` 会自动执行 `python3 -B scripts/validate.py`，当暂存改动涉及 `scripts/` 或 `.githooks/` 时同步运行单元测试。
 - 校验：`python3 -B scripts/validate.py`；改动校验、发布或同步脚本时运行单元测试 `python3 -B -m unittest discover -s scripts/tests`，并以 `agy plugin validate plugins/letsgo` 检查 Antigravity 读取结果。
 - **变更日志与兼容性文档门禁**：
-  - 根目录 [CHANGELOG.md](../CHANGELOG.md) 是版本更新说明的唯一事实源；修改技能、规则或行为时须同步记入其 `## [Unreleased]` 节，`scripts/validate.py` 会校验 `## [Unreleased]` 与当前清单版本 `## [x.y.z]` 存在，发版时由 `scripts/release.sh` 自动归档至 `## [x.y.z] - YYYY-MM-DD`。
+  - 根目录 [CHANGELOG.md](../CHANGELOG.md) 是版本更新说明的唯一事实源；修改技能、规则或行为时须同步记入其 `## [Unreleased]` 节，`scripts/validate.py` 会校验 `## [Unreleased]` 与当前清单版本 `## [x.y.z]` 存在，发版时由 `scripts/release.sh` 自动归档至 `## [x.y.z] - YYYY-MM-DD`。接近 `28 KiB` 上限（触发 `validate.py` 92% 软预警）时，按月或分期归档早期条目至 `docs/changelog/`。
   - 涉及运行兼容边界、依赖前置、版本演进契约或升级迁移流程的调整，须同步更新 [docs/compatibility.md](compatibility.md)（`validate.py` 校验其存在且非空）。
 - **版本规则与权限红线**（[ADR-0027](adr/0027-bare-xyz-versioning.md)）：
   - 插件 `version` 与 Git 标签统一使用不带 `v` 前缀的裸 `x.y.z`。

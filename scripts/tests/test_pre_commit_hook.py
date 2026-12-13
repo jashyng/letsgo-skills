@@ -113,7 +113,7 @@ class PreCommitHookTests(unittest.TestCase):
             non_git = self._run_cli_validate(repo)
             self.assertEqual(non_git.returncode, 0, non_git.stdout + non_git.stderr)
             self.assertEqual(non_git.stdout.strip(), "VALIDATION_OK")
-            self.assertNotIn("[WARN]", non_git.stdout + non_git.stderr)
+            self.assertNotIn("core.hooksPath .githooks", non_git.stderr)
 
             self._git(repo, "init", "-b", "main")
             self._git(repo, "config", "user.name", "Test User")
@@ -127,12 +127,38 @@ class PreCommitHookTests(unittest.TestCase):
 
             ci_res = self._run_cli_validate(repo, ci="true")
             self.assertEqual(ci_res.returncode, 0, ci_res.stdout + ci_res.stderr)
-            self.assertNotIn("[WARN]", ci_res.stdout + ci_res.stderr)
+            self.assertNotIn("core.hooksPath .githooks", ci_res.stderr)
 
             self._git(repo, "config", "core.hooksPath", ".githooks")
             activated = self._run_cli_validate(repo)
             self.assertEqual(activated.returncode, 0, activated.stdout + activated.stderr)
-            self.assertNotIn("[WARN]", activated.stdout + activated.stderr)
+            self.assertNotIn("core.hooksPath .githooks", activated.stderr)
+
+    def test_pre_commit_hook_runs_tests_on_plugin_script_change(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="letsgo-hook-plugin-py-") as tmp:
+            repo = Path(tmp)
+            self._copy_repo(repo)
+            # 防止临时仓库内的 pre-commit 再次调用本测试造成递归
+            (repo / "scripts" / "tests" / "test_pre_commit_hook.py").unlink()
+
+            self._git(repo, "init", "-b", "main")
+            self._git(repo, "config", "user.name", "Test User")
+            self._git(repo, "config", "user.email", "test@example.com")
+            self._git(repo, "add", "-A")
+            self._git(repo, "commit", "-m", "initial")
+            self._git(repo, "config", "core.hooksPath", ".githooks")
+
+            audit_py = repo / "plugins" / "letsgo" / "skills" / "tune-ai" / "scripts" / "_audit.py"
+            orig = audit_py.read_text(encoding="utf-8")
+            audit_py.write_text(
+                orig.replace("POWERTOOLS_ARCHIVE_MAX_REQUESTS = 20000", "POWERTOOLS_ARCHIVE_MAX_REQUESTS = 999999"),
+                encoding="utf-8",
+            )
+            self._git(repo, "add", str(audit_py.relative_to(repo)))
+
+            blocked = self._git(repo, "commit", "-m", "test: break plugin script threshold", check=False)
+            self.assertNotEqual(blocked.returncode, 0, "pre-commit must run unit tests on plugin script changes")
+            self.assertIn("FAILED", blocked.stdout + blocked.stderr)
 
 
 if __name__ == "__main__":
