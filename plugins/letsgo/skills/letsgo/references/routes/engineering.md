@@ -29,4 +29,4 @@
   - `to-spec` 与 `tdd` 启动前确认测试接缝，并在实施提示词与 worker `brief`（及按需生成的交接文档）中明文注明“测试接缝已预确认，不得停下复问”；
   - `code-review` 须提前锁定对比基点（如 `<源分支>...HEAD`）与 Spec/Standards 来源，并要求修复阻断／重要发现后复验清零；
   - 单任务／少数独立编码单优先用 `/implement`（一次性覆盖 `tdd` + `code-review`）；多工单 `/swarm` 为控制多子智能体审查开销，优先“逐单 `tdd` + 收口统一双轴 `code-review` 清零”（仅高风险核心单按需单跑 `/implement`）；持有代跑授权连续推进在无额外提示词时同样遵守。
-- **上下文与门禁节奏**：`to-spec` → `to-tickets` 在同会话连续完成，若选择 `/implement-spec` 整套跑则建议在单仓任务图明确后统一启动；持有代跑授权推进时在访谈达成共识、`/prototype` 出结论、`/wayfinder` 决策工单、`/triage` 判定及选择续接方式（`/compact` 压缩或新开会话）处停作门禁。
+- **上下文与门禁节奏**：`to-spec` → `to-tickets` 在同会话连续完成，单仓任务图明确后统一启动实施（`/to-tickets` 产出较多工单时，按 `orchestration.md` 以单会话薄编排 `/implement-spec` 一次托管并前置该规范的并发与全新空窗口约束，需中途把关时再另给分段备选）；持有代跑授权推进时在访谈达成共识、`/prototype` 出结论、`/wayfinder` 决策工单、`/triage` 判定及选择续接方式（`/compact` 压缩或新开会话）处停作门禁。

@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### 变更
+
+- **确立单会话薄编排与读写分离控并发规则**（`orchestration.md`、`advance/kickoff.md`、`routes/engineering.md`、`try-swarm/SKILL.md`）：
+  - 在 `orchestration.md` 按读写分离约束内置 `invoke_subagent` 并发度（只读 `research` 并行 `2～3` 个，写入型 `self` 默认上限 `1`、零交集至多 `2` 个防 `429`），确立 `/implement-spec` 单会话薄编排四要点（薄主会话派单合并汇总、前置并发上限、工单／重型 E2E 排错／审查修复全走全新 `self` 空窗口、遇 `429` 或重启降并发续派不退回内联），补充单仓强串行多单共改热点文件不选用重型 `/swarm` 的反例边界，并在写法示例中体现大规格单会话托管前置约束；
+  - 同步收口 `advance/kickoff.md`（`⭐推荐` 优先单会话一次性托管跑完，按里程碑分段／分批仅作中途把关备选）、`routes/engineering.md`（`/to-tickets` 多工单轻指针）与 `try-swarm/SKILL.md`（对齐读写并发与单仓强串行分流准则）。
+
 ## [0.0.34] - 2026-12-10
 
 ### 变更
