@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.35] - 2026-12-13
+
 ### 变更
 
 - **确立单会话薄编排与读写分离控并发规则**（`orchestration.md`、`advance/kickoff.md`、`routes/engineering.md`、`try-swarm/SKILL.md`）：
