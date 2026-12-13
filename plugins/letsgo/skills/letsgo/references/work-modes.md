@@ -1,14 +1,14 @@
 # 工作模式目录与现场评估规范
 
-适用于 `letsgo:work-mode` 按阶段性工作重心批量配置 Antigravity 客户端常驻工作台。所有规则仅包含通用行业名目与现场判断准则，不包含私人项目名或主机信息。
+适用于 `letsgo:work-mode` 按阶段性工作重心批量配置 Antigravity 客户端常驻工作台。
 
 ## 1. 标准工作模式（11 个）
 
-支持单选、多选组合（按并集启用，关闭未命中并集的其余有载荷垂直能力）及自然语言自动映射。**`lite` 不设 `clear` 别名**；未来扩充新模式须按本表五栏结构登记唯一模式键、中文专有名称与边界，并同步至领域术语。
+支持单选、多选组合（按并集启用，关闭未命中并集的其余有载荷垂直能力）及自然语言自动映射；未来扩充新模式须按本表五栏结构登记唯一模式键、中文专有名称与边界，并同步至领域术语。
 
 | 模式键 | 专有名称 | 适用工作类型 | 预置头部能力参考（插件与全局 MCP） | 现场评估要点 |
 | --- | --- | --- | --- | --- |
-| `lite` | **纯净模式** | 日常简单问答、轻量文字或通用小改 | 仅保留核心底座与零载荷纯显式插件；关闭其余全部有载荷垂直插件与全局 MCP | 不设 `clear` 别名；遇未列出的第三方插件/MCP 一律纳入待关闭候选评估 |
+| `lite` | **纯净模式** | 日常简单问答、轻量文字或通用小改 | 仅保留核心底座与零载荷纯显式插件；关闭其余全部有载荷垂直插件与全局 MCP | 无 `clear` 别名；遇未列出的第三方插件/MCP 一律纳入待关闭候选评估 |
 | `web` | **Web 前端模式** | React / Next.js / Vue、后台管理系统、UI/UX 设计与浏览器调试 | 插件：`react-nextjs-skills`、`ui-ux-pro-max`、`shadcn-skills`、`chrome-devtools-plugin`、`ast-grep-skills`、`context7`；MCP：`next-devtools`，`playwright` / `chrome-devtools` | `playwright` 与 `chrome-devtools` 按当前项目测试工具或调试习惯择一，避免冗余双开 |
 | `server` | **服务端模式** | 后端 API、数据库 / Supabase、OpenAPI 契约、容器与服务端安全审计 | 插件：`supabase`、`redocly-skills`、`duckdb-skills`、`trailofbits-security`、`sentry`、`context7`；MCP：`docker`、`deepwiki` | 若当前仓不含 Supabase 或 OpenAPI，可现场裁剪；`sentry` 需登录授权时按安全门禁交由用户确认 |
 | `ios` | **iOS 开发模式** | Swift / SwiftUI / Xcode 苹果生态原生开发与构建 | 插件：`swift-ios-skills`；MCP：`apple-docs`、`xcode`、`xcodebuild` | 无本地 Xcode 工程或未装对应 CLI 时不强启 `xcode`/`xcodebuild` |

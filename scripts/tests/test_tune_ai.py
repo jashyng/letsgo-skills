@@ -529,6 +529,7 @@ class TuneAiTests(unittest.TestCase):
         (app_pt / "usage-history-cache.json").write_text('[{"id":"r1"}]', encoding="utf-8")
         (cli_pt / "db-events-cache.json").write_text('{"version":4,"files":{}}', encoding="utf-8")
         (self.app_data / "token_usage_archive_v2.json").write_text('{"version":2}', encoding="utf-8")
+        (self.app_data / "token_usage_archive_legacy.json").write_text('{"legacy":1}', encoding="utf-8")
         (self.app_data / "pricing_ledger_v1.json").write_text('{"version":1}', encoding="utf-8")
         ledgers = self.app_data / "account_ledgers"
         ledgers.mkdir()
@@ -551,6 +552,7 @@ class TuneAiTests(unittest.TestCase):
             "app/usage-history-cache.json",
             "cli/db-events-cache.json",
             "legacy/token_usage_archive_v2.json",
+            "legacy/token_usage_archive_legacy.json",
             "legacy/pricing_ledger_v1.json",
             "legacy/account_ledgers/u1.json",
             "manifest.json",
@@ -559,7 +561,7 @@ class TuneAiTests(unittest.TestCase):
             self.assertTrue(target.is_file(), f"missing backup file: {rel}")
             self.assertEqual(target.stat().st_mode & 0o777, 0o600)
         manifest = json.loads((bdir / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["fileCount"], 6)
+        self.assertEqual(manifest["fileCount"], 7)
 
 
 if __name__ == "__main__":

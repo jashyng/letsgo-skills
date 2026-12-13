@@ -146,18 +146,31 @@ def _detect_duplicate_mcp_processes(global_mcps: list[dict[str, Any]], skip: boo
     return dups, False
 
 
-def _inspect_powertools_telemetry(app_data_dir: Path, cli_data_dir: Path | None) -> dict[str, Any]:
-    """只读检查 Powertools 统计缓存与 2 万条归档上限风险。"""
+def _powertools_dirs(app_data_dir: Path, cli_data_dir: Path | None) -> list[tuple[str, Path]]:
     roots: list[tuple[str, Path]] = [("app", app_data_dir / "plugin_data" / "agy-powertools")]
     if cli_data_dir is not None and cli_data_dir != app_data_dir:
         roots.append(("cli", cli_data_dir / "plugin_data" / "agy-powertools"))
+    return roots
 
+
+def _collect_event_ids(events: list[Any], seen_ids: set[str]) -> int:
+    anon = 0
+    for ev in events:
+        if isinstance(ev, dict) and isinstance(ev.get("id"), str) and ev["id"]:
+            seen_ids.add(ev["id"])
+        else:
+            anon += 1
+    return anon
+
+
+def _inspect_powertools_telemetry(app_data_dir: Path, cli_data_dir: Path | None) -> dict[str, Any]:
+    """只读检查 Powertools 统计缓存与 2 万条归档上限风险。"""
     existing_files: list[str] = []
     seen_ids: set[str] = set()
     arch_anon = 0
     db_anon = 0
 
-    for scope, pt_dir in roots:
+    for scope, pt_dir in _powertools_dirs(app_data_dir, cli_data_dir):
         if not pt_dir.is_dir():
             continue
         for fname in POWERTOOLS_CORE_FILES:
@@ -169,11 +182,7 @@ def _inspect_powertools_telemetry(app_data_dir: Path, cli_data_dir: Path | None)
             try:
                 records = json.loads(arch_path.read_text(encoding="utf-8"))
                 if isinstance(records, list):
-                    for rec in records:
-                        if isinstance(rec, dict) and isinstance(rec.get("id"), str) and rec["id"]:
-                            seen_ids.add(rec["id"])
-                        else:
-                            arch_anon += 1
+                    arch_anon += _collect_event_ids(records, seen_ids)
             except (OSError, json.JSONDecodeError, UnicodeDecodeError):
                 pass
 
@@ -186,11 +195,7 @@ def _inspect_powertools_telemetry(app_data_dir: Path, cli_data_dir: Path | None)
                     for entry in files_map.values():
                         events = entry.get("events") if isinstance(entry, dict) else None
                         if isinstance(events, list):
-                            for ev in events:
-                                if isinstance(ev, dict) and isinstance(ev.get("id"), str) and ev["id"]:
-                                    seen_ids.add(ev["id"])
-                                else:
-                                    db_anon += 1
+                            db_anon += _collect_event_ids(events, seen_ids)
             except (OSError, json.JSONDecodeError, UnicodeDecodeError):
                 pass
 
@@ -213,11 +218,7 @@ def backup_powertools_telemetry(
 ) -> dict[str, Any]:
     """备份 Powertools 核心统计缓存与历史账本至私有目录（0700/0600）。"""
     sources: list[tuple[Path, str]] = []
-    pt_roots: list[tuple[str, Path]] = [("app", app_data_dir / "plugin_data" / "agy-powertools")]
-    if cli_data_dir is not None and cli_data_dir != app_data_dir:
-        pt_roots.append(("cli", cli_data_dir / "plugin_data" / "agy-powertools"))
-
-    for scope, pt_dir in pt_roots:
+    for scope, pt_dir in _powertools_dirs(app_data_dir, cli_data_dir):
         if not pt_dir.is_dir():
             continue
         for fname in POWERTOOLS_CORE_FILES:
@@ -225,7 +226,7 @@ def backup_powertools_telemetry(
             if src.is_file() and not src.is_symlink():
                 sources.append((src, f"{scope}/{fname}"))
 
-    for pattern in ("token_usage_archive_v*.json", "pricing_ledger_v*.json"):
+    for pattern in ("token_usage_archive_*", "pricing_ledger_*"):
         if app_data_dir.is_dir():
             for src in sorted(app_data_dir.glob(pattern)):
                 if src.is_file() and not src.is_symlink():
@@ -608,21 +609,16 @@ def _build_recommendations(
     pt_tel = risk_health["storage"].get("powertoolsTelemetry") or {}
     if risk_health["storage"]["storageBloatWarning"]:
         gb = round(risk_health["storage"]["totalBytes"] / (1024**3), 2)
-        bloat_summary = (
-            f"本地会话与脑图目录已占 {gb} GB（超 5 GB 阈值）：优先用无损 `agy conversations compact` 或清理可再生缓存；"
-            "执行高危 `agy conversations clean` 前必须先运行 `--backup-powertools` 备份。"
-        )
-        if pt_tel.get("overArchiveCap"):
-            bloat_summary += (
-                f" 当前累计约 {pt_tel['estimatedRequests']} 条请求（已超 Powertools "
-                f"{POWERTOOLS_ARCHIVE_MAX_REQUESTS} 条归档上限），删旧 `.db` 虽有冷备仍会减少实时面板历史费用。"
-            )
+        cap_ref = f"（已超 {POWERTOOLS_ARCHIVE_MAX_REQUESTS} 上限，风险见下条）" if pt_tel.get("overArchiveCap") else "。"
         p2.append({
             "kind": "storage_bloat",
             "target": risk_health["storage"]["appDataDir"],
             "surface": "client_runtime",
             "surfaceLabel": "[客户端运行面]",
-            "summary": bloat_summary,
+            "summary": (
+                f"本地会话与脑图目录已占 {gb} GB（超 5 GB 阈值）：优先用无损 `agy conversations compact` 或清理可再生缓存；"
+                f"执行高危 `agy conversations clean` 前必须先运行 `--backup-powertools` 备份{cap_ref}"
+            ),
         })
     if pt_tel.get("overArchiveCap"):
         p2.append({

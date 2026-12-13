@@ -69,7 +69,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _resolve_base_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, Path, Path, Path]:
+def _resolve_base_dirs(args: argparse.Namespace) -> dict[str, Path]:
     home = Path(args.home).expanduser().resolve() if args.home else Path.home().resolve()
     config_dir = Path(args.config_dir).expanduser().resolve() if args.config_dir else home / ".gemini" / "config"
     if args.app_data_dir:
@@ -78,20 +78,27 @@ def _resolve_base_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, Path
         app_data_dir = Path(os.environ["ANTIGRAVITY_APP_DATA_DIR"]).expanduser().resolve()
     else:
         app_data_dir = home / ".gemini" / "antigravity"
-    cli_data_dir = Path(args.cli_data_dir).expanduser().resolve() if args.cli_data_dir else home / ".gemini" / "antigravity-cli"
-    gemini_md_path = Path(args.gemini_md).expanduser().resolve() if args.gemini_md else home / ".gemini" / "GEMINI.md"
-    agents_dir = Path(args.agents_dir).expanduser().resolve() if args.agents_dir else home / ".agents"
-    return home, config_dir, app_data_dir, cli_data_dir, gemini_md_path, agents_dir
+    return {
+        "home": home,
+        "config_dir": config_dir,
+        "app_data_dir": app_data_dir,
+        "cli_data_dir": Path(args.cli_data_dir).expanduser().resolve() if args.cli_data_dir else home / ".gemini" / "antigravity-cli",
+        "gemini_md_path": Path(args.gemini_md).expanduser().resolve() if args.gemini_md else home / ".gemini" / "GEMINI.md",
+        "agents_dir": Path(args.agents_dir).expanduser().resolve() if args.agents_dir else home / ".agents",
+    }
 
 
-def run_scan(argv: list[str] | None = None) -> dict[str, Any]:
-    """执行只读扫描并返回完整调优诊断 JSON 数据。"""
-    args = _build_arg_parser().parse_args(argv)
-
+def _run_scan_args(args: argparse.Namespace) -> dict[str, Any]:
     if args.days < 1:
         raise ValueError("--days 必须 >= 1")
 
-    home, config_dir, app_data_dir, cli_data_dir, gemini_md_path, agents_dir = _resolve_base_dirs(args)
+    dirs = _resolve_base_dirs(args)
+    home = dirs["home"]
+    config_dir = dirs["config_dir"]
+    app_data_dir = dirs["app_data_dir"]
+    cli_data_dir = dirs["cli_data_dir"]
+    gemini_md_path = dirs["gemini_md_path"]
+    agents_dir = dirs["agents_dir"]
     now_ts = args.now if args.now is not None else time.time()
 
     cfg = _safe_read_json(config_dir / "config.json")
@@ -288,17 +295,22 @@ def format_report(payload: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def run_scan(argv: list[str] | None = None) -> dict[str, Any]:
+    """执行只读扫描并返回完整调优诊断 JSON 数据。"""
+    return _run_scan_args(_build_arg_parser().parse_args(argv))
+
+
 def main(argv: list[str] | None = None) -> int:
     raw_argv = argv if argv is not None else sys.argv[1:]
     try:
         args = _build_arg_parser().parse_args(raw_argv)
         if args.backup_powertools:
-            home, _, app_data_dir, cli_data_dir, _, _ = _resolve_base_dirs(args)
+            dirs = _resolve_base_dirs(args)
             backup_root = Path(args.backup_dir) if args.backup_dir else None
             res = backup_powertools_telemetry(
-                home=home,
-                app_data_dir=app_data_dir,
-                cli_data_dir=cli_data_dir,
+                home=dirs["home"],
+                app_data_dir=dirs["app_data_dir"],
+                cli_data_dir=dirs["cli_data_dir"],
                 backup_root=backup_root,
                 now_ts=args.now,
             )
@@ -309,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print("未发现 Powertools 统计或历史账本文件，已跳过备份。")
             return 0
-        payload = run_scan(raw_argv)
+        payload = _run_scan_args(args)
     except Exception as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return 1
