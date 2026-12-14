@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.37] - 2026-12-14
+
 ### 新增
 
 - **引入单一插件常驻规则 `plugins/letsgo/rules/AGENTS.md`，吸收最小完整变更编码准则**（[ADR-0043](docs/adr/0043-plugin-resident-rules-and-minimal-change.md)）：
