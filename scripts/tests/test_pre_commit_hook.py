@@ -34,12 +34,15 @@ class PreCommitHookTests(unittest.TestCase):
             shutil.copy2(ROOT / name, dest / name)
 
     def _git(self, cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+        env = os.environ.copy()
+        env.pop("LETSGO_RELEASE_SKIP_TESTS", None)
         return subprocess.run(
             ["git", *args],
             cwd=cwd,
             text=True,
             capture_output=True,
             check=check,
+            env=env,
         )
 
     def test_validate_rejects_missing_or_non_executable_pre_commit_hook(self) -> None:
