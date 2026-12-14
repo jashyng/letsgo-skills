@@ -525,7 +525,7 @@ class PluginValidationTests(unittest.TestCase):
             self.assertEqual(res.stdout.strip(), "VALIDATION_OK")
             self.assertIn(f"{rel} is approaching budget", res.stderr)
 
-            rule.write_text(original + "\n" + ("b" * 5000), encoding="utf-8")
+            rule.write_text(original + "\n" + ("b" * (validate.RESIDENT_RULE_MAX_BYTES + 1)), encoding="utf-8")
             self.assertRejected(f"{rel} exceeds {validate.RESIDENT_RULE_MAX_BYTES} bytes limit")
         finally:
             rule.write_text(original, encoding="utf-8")

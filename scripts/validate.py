@@ -430,6 +430,15 @@ def _plugin_paths(root: Path) -> tuple[Path, Path]:
     return plugin, plugin / "skills"
 
 
+def _existing_resident_rule(plugin: Path) -> Path | None:
+    """Return rules/AGENTS.md when neither rules/ nor AGENTS.md is a symlink and it is a regular file."""
+    rules_dir = plugin / "rules"
+    rule_path = plugin / RESIDENT_RULE_REL
+    if rules_dir.is_symlink() or rule_path.is_symlink() or not rule_path.is_file():
+        return None
+    return rule_path
+
+
 def check_manifests(errors: list[str], root: Path = ROOT) -> None:
     plugin, _ = _plugin_paths(root)
     for retired_rel in RETIRED_MULTIHOST_PATHS:
@@ -602,8 +611,8 @@ def check_markdown_links(path: Path, errors: list[str], text: str | None = None,
 def check_text(errors: list[str], root: Path = ROOT) -> None:
     plugin, skills = _plugin_paths(root)
     paths = sorted(skills.rglob("*"))
-    rule_path = plugin / RESIDENT_RULE_REL
-    if not (plugin / "rules").is_symlink() and not rule_path.is_symlink() and rule_path.is_file():
+    rule_path = _existing_resident_rule(plugin)
+    if rule_path is not None:
         paths.append(rule_path)
     for path in paths:
         if path.is_symlink():
@@ -692,30 +701,32 @@ def check_resident_rules(errors: list[str], root: Path = ROOT) -> None:
     """插件常驻规则仅允许单一无 frontmatter 的 rules/AGENTS.md。"""
     plugin, _ = _plugin_paths(root)
     rules_dir = plugin / "rules"
+    rule_path = plugin / RESIDENT_RULE_REL
+    rule_rel = rule_path.relative_to(root).as_posix()
     if rules_dir.is_symlink():
         errors.append(f"symlink in plugin payload: {rules_dir.relative_to(root).as_posix()}")
         return
     if not rules_dir.is_dir():
-        errors.append(f"missing plugin resident rule: plugins/letsgo/{RESIDENT_RULE_REL}")
+        errors.append(f"missing plugin resident rule: {rule_rel}")
         return
-    rule_path = plugin / RESIDENT_RULE_REL
+    rules_rel = rules_dir.relative_to(root).as_posix()
     for entry in sorted(rules_dir.rglob("*")):
         rel = entry.relative_to(root).as_posix()
         if entry.is_symlink():
             errors.append(f"symlink in plugin payload: {rel}")
             continue
         if entry != rule_path:
-            errors.append(f"unexpected entry in plugins/letsgo/rules/: {rel} (only AGENTS.md is allowed)")
-    if not rule_path.is_symlink() and not rule_path.is_file():
-        errors.append(f"missing plugin resident rule: plugins/letsgo/{RESIDENT_RULE_REL}")
+            errors.append(f"unexpected entry in {rules_rel}/: {rel} (only AGENTS.md is allowed)")
+    safe_rule = _existing_resident_rule(plugin)
+    if safe_rule is None:
+        if not rule_path.is_symlink():
+            errors.append(f"missing plugin resident rule: {rule_rel}")
         return
-    if rule_path.is_symlink() or not rule_path.is_file():
-        return
-    text = rule_path.read_text(encoding="utf-8")
+    text = safe_rule.read_text(encoding="utf-8")
     if not text.strip():
-        errors.append(f"plugin resident rule must not be empty: plugins/letsgo/{RESIDENT_RULE_REL}")
+        errors.append(f"plugin resident rule must not be empty: {rule_rel}")
     elif FRONTMATTER_START.match(text):
-        errors.append(f"plugin resident rule must not contain YAML frontmatter: plugins/letsgo/{RESIDENT_RULE_REL}")
+        errors.append(f"plugin resident rule must not contain YAML frontmatter: {rule_rel}")
 
 
 def check_private_payload(errors: list[str], root: Path = ROOT) -> None:
@@ -846,8 +857,8 @@ def _collect_budget_metrics(root: Path = ROOT) -> list[tuple[str, int, int, str]
     """Collect (relative_path, current_value, hard_limit, unit) for budgeted files."""
     plugin, skills = _plugin_paths(root)
     metrics: list[tuple[str, int, int, str]] = []
-    rule_path = plugin / RESIDENT_RULE_REL
-    if not rule_path.is_symlink() and rule_path.is_file():
+    rule_path = _existing_resident_rule(plugin)
+    if rule_path is not None:
         metrics.append((rule_path.relative_to(root).as_posix(), rule_path.stat().st_size, RESIDENT_RULE_MAX_BYTES, "bytes"))
     for skill_md in sorted(skills.glob("*/SKILL.md")):
         metrics.append((str(skill_md.relative_to(root)), skill_md.stat().st_size, SKILL_MD_MAX_BYTES, "bytes"))
@@ -862,7 +873,7 @@ def _collect_budget_metrics(root: Path = ROOT) -> list[tuple[str, int, int, str]
 
 
 def check_payload_budgets(errors: list[str], root: Path = ROOT) -> None:
-    """Enforce SKILL.md, references/*.md byte budgets and plugin Python script line caps."""
+    """Enforce rules/AGENTS.md, SKILL.md, references/*.md byte budgets and plugin Python script line caps."""
     for rel, value, limit, unit in _collect_budget_metrics(root):
         if value > limit:
             errors.append(f"{rel} exceeds {limit} {unit} limit ({value} {unit})")
