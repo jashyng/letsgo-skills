@@ -1,5 +1,7 @@
 # 不使用事件钩子，由技能承载规则
 
+> 状态：禁止插件 `rules/` 目录的部分已由 [ADR-0043](0043-plugin-resident-rules-and-minimal-change.md) 修订（放行单一无 frontmatter 的 `plugins/letsgo/rules/AGENTS.md` 承载极简插件常驻规则，事件钩子禁令保持不变）。
+
 2026-11-02 决定 letsgo 插件的任何功能都不再通过事件钩子实现，这也是今后版本必须遵守的硬性规定。插件只通过两端安装插件后提供的技能与规则资料生效，不依赖开发仓库：
 
 - 显式技能按相对路径读取 `_rules/`，并各自执行私人资料门禁与语言约定（当时位于 `plugins/letsgo/skills/_rules/spec/references/language.md`，后经 [ADR-0018](0018-single-skills-directory.md) 迁至 [language.md](../../plugins/letsgo/skills/letsgo/references/language.md)）。

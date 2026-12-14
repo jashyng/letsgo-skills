@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **引入单一插件常驻规则 `plugins/letsgo/rules/AGENTS.md`，吸收最小完整变更编码准则**（[ADR-0043](docs/adr/0043-plugin-resident-rules-and-minimal-change.md)）：
+  - 以纯 Markdown、无 YAML frontmatter 的单一文件形式承载高密度简体中文正向改写（吸收 Ponytail 32 行精简编码核心：改动前先定界、六阶最小完整变更阶梯、方案求简变更求全、根因单点修复、非平凡逻辑配自检与底线必守）；移除 `shortcut:` 私有注释标记，将风险尾注收敛为条件输出，并明文写明显式工程技能与目标仓库规范优先让位；不修改仓外 `Gemini 导出包`。
+  - 扩展 `scripts/validate.py` 门禁与单测：放行并强制要求唯一非空无 frontmatter 的 `plugins/letsgo/rules/AGENTS.md`（禁其他文件/子目录/软链接），设 `4096` 字节硬上限与 92% 软预警，并接入废弃术语、历史引用、断链断锚与私密路径校验；继续严禁 `hooks/`、`hooks*.json`、`hooks` 字段与 `agents/`。
+
+### 变更
+
+- **单事实源去重与文档同步**：精简 `plugins/letsgo/skills/letsgo/references/output.md` 去掉与常驻规则重复的“注释只解释意图/约束”表述，保留项目注释规范、SQL 注释与 `sh <<'COMMANDS'` 封装专责；更新 `help/SKILL.md`、`GLOSSARY.md`（新增`插件常驻规则`术语）、`ADR-0010`、`ADR-0036`、`AGENTS.md`、`README.md`、`docs/authoring.md` 与 `docs/compatibility.md`。
+
 ## [0.0.36] - 2026-12-14
 
 ### 新增

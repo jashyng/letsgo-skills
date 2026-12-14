@@ -12,11 +12,11 @@
 
 ### 技能布局与配额红线
 
-插件仅包含唯一 `plugins/letsgo/skills/` 目录，共 15 个技能（[ADR-0018](adr/0018-single-skills-directory.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)、[ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md)、[ADR-0038](adr/0038-tune-ai-skill.md)、[ADR-0039](adr/0039-guide-me-lightweight-hint-layer.md)、[ADR-0040](adr/0040-tune-ai-surfaces-and-default-current-repo.md)、[ADR-0041](adr/0041-work-mode-skill-and-powertools-guard.md)、[ADR-0042](adr/0042-orchestration-speedup-guide-me-and-personal-mcp-boundary.md)）：
+插件仅包含唯一 `plugins/letsgo/skills/` 目录，共 15 个技能（[ADR-0018](adr/0018-single-skills-directory.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)、[ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md)、[ADR-0038](adr/0038-tune-ai-skill.md)、[ADR-0039](adr/0039-guide-me-lightweight-hint-layer.md)、[ADR-0040](adr/0040-tune-ai-surfaces-and-default-current-repo.md)、[ADR-0041](adr/0041-work-mode-skill-and-powertools-guard.md)、[ADR-0042](adr/0042-orchestration-speedup-guide-me-and-personal-mcp-boundary.md)、[ADR-0043](adr/0043-plugin-resident-rules-and-minimal-change.md)）：
 
 - 隐式基础规则技能：`letsgo`（`name: "letsgo"`，`disable-slash-command: true`，在 `/` 菜单隐藏但保持隐式自动选用）。
 - 显式技能（共 14 个，均配置 `disable-model-invocation: true`，`name` 为 `letsgo:<目录名>`）：`stepping-begin`、`stepping-doit`、`stepping-finish`、`take-notes`、`cad-qto`、`guide-me`、`prove-it`、`try-swarm`、`git-wrap`、`context-viewer`、`script-it`、`help`、`tune-ai`、`work-mode`。
-- **防 4× 扣费与无钩子边界**（[ADR-0010](adr/0010-no-hooks-skills-carry-rules.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)）：`letsgo` 插件不使用任何生命周期事件钩子（`hooks/`、`rules/`、`hooks` 字段），也不包含任何 `agents/` 自定义智能体或 `openai.yaml`（防止触发自定义智能体 4× 扣费），均由 `scripts/validate.py` 机械拦截。
+- **常驻规则、无钩子与防 4× 扣费边界**（[ADR-0010](adr/0010-no-hooks-skills-carry-rules.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0043](adr/0043-plugin-resident-rules-and-minimal-change.md)）：仅开放单一无 frontmatter 的 `plugins/letsgo/rules/AGENTS.md`（≤ 4 KiB），严禁 `hooks/`、`hooks` 字段、`agents/` 与 `openai.yaml`，均由 `scripts/validate.py` 拦截。
 
 ### 依赖前置与运行边界
 

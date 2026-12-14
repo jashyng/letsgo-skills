@@ -150,6 +150,9 @@ DUPLICATE_ENUM_RE = re.compile(r"^KNOWN_MODEL_ENUMS\s*(?::[^=]+)?=", re.MULTILIN
 DUPLICATE_VARINT_RE = re.compile(r"^def\s+_?read_varint\s*\(", re.MULTILINE)
 SKILL_MD_MAX_BYTES = 8192
 REFERENCE_MD_MAX_BYTES = 12288
+RESIDENT_RULE_REL = "rules/AGENTS.md"
+RESIDENT_RULE_MAX_BYTES = 4096
+FRONTMATTER_START = re.compile(r"^\ufeff?---[ \t]*(?:\r?\n|$)")
 PLUGIN_PY_MAX_LINES = 800
 BUDGET_WARN_RATIO = 0.92
 SKILL_MENTION_PATTERNS = tuple(
@@ -597,8 +600,12 @@ def check_markdown_links(path: Path, errors: list[str], text: str | None = None,
 
 
 def check_text(errors: list[str], root: Path = ROOT) -> None:
-    _, skills = _plugin_paths(root)
-    for path in sorted(skills.rglob("*")):
+    plugin, skills = _plugin_paths(root)
+    paths = sorted(skills.rglob("*"))
+    rule_path = plugin / RESIDENT_RULE_REL
+    if not (plugin / "rules").is_symlink() and not rule_path.is_symlink() and rule_path.is_file():
+        paths.append(rule_path)
+    for path in paths:
         if path.is_symlink():
             errors.append(f"symlink in plugin payload: {path.relative_to(root)}")
             continue
@@ -670,8 +677,6 @@ def check_no_hooks(errors: list[str], root: Path = ROOT) -> None:
     plugin, skills = _plugin_paths(root)
     if (plugin / "hooks").exists():
         errors.append("plugin must not contain hooks/: implement behaviour with skills")
-    if (plugin / "rules").exists():
-        errors.append("plugin must not contain rules/: use the letsgo skill")
     for path in plugin.rglob("*.json"):
         if path.name.startswith("hooks") or path.name.endswith("hooks.json"):
             errors.append(f"plugin must not ship hook configuration: {path.relative_to(root)}")
@@ -681,6 +686,36 @@ def check_no_hooks(errors: list[str], root: Path = ROOT) -> None:
     for skill_md in skills.glob("*/SKILL.md"):
         if "hooks" in frontmatter(skill_md):
             errors.append(f"{skill_md.relative_to(root)} must not declare hooks")
+
+
+def check_resident_rules(errors: list[str], root: Path = ROOT) -> None:
+    """插件常驻规则仅允许单一无 frontmatter 的 rules/AGENTS.md。"""
+    plugin, _ = _plugin_paths(root)
+    rules_dir = plugin / "rules"
+    if rules_dir.is_symlink():
+        errors.append(f"symlink in plugin payload: {rules_dir.relative_to(root).as_posix()}")
+        return
+    if not rules_dir.is_dir():
+        errors.append(f"missing plugin resident rule: plugins/letsgo/{RESIDENT_RULE_REL}")
+        return
+    rule_path = plugin / RESIDENT_RULE_REL
+    for entry in sorted(rules_dir.rglob("*")):
+        rel = entry.relative_to(root).as_posix()
+        if entry.is_symlink():
+            errors.append(f"symlink in plugin payload: {rel}")
+            continue
+        if entry != rule_path:
+            errors.append(f"unexpected entry in plugins/letsgo/rules/: {rel} (only AGENTS.md is allowed)")
+    if not rule_path.is_symlink() and not rule_path.is_file():
+        errors.append(f"missing plugin resident rule: plugins/letsgo/{RESIDENT_RULE_REL}")
+        return
+    if rule_path.is_symlink() or not rule_path.is_file():
+        return
+    text = rule_path.read_text(encoding="utf-8")
+    if not text.strip():
+        errors.append(f"plugin resident rule must not be empty: plugins/letsgo/{RESIDENT_RULE_REL}")
+    elif FRONTMATTER_START.match(text):
+        errors.append(f"plugin resident rule must not contain YAML frontmatter: plugins/letsgo/{RESIDENT_RULE_REL}")
 
 
 def check_private_payload(errors: list[str], root: Path = ROOT) -> None:
@@ -809,8 +844,11 @@ def check_telemetry_ssot(errors: list[str], root: Path = ROOT) -> None:
 
 def _collect_budget_metrics(root: Path = ROOT) -> list[tuple[str, int, int, str]]:
     """Collect (relative_path, current_value, hard_limit, unit) for budgeted files."""
-    _, skills = _plugin_paths(root)
+    plugin, skills = _plugin_paths(root)
     metrics: list[tuple[str, int, int, str]] = []
+    rule_path = plugin / RESIDENT_RULE_REL
+    if not rule_path.is_symlink() and rule_path.is_file():
+        metrics.append((rule_path.relative_to(root).as_posix(), rule_path.stat().st_size, RESIDENT_RULE_MAX_BYTES, "bytes"))
     for skill_md in sorted(skills.glob("*/SKILL.md")):
         metrics.append((str(skill_md.relative_to(root)), skill_md.stat().st_size, SKILL_MD_MAX_BYTES, "bytes"))
     refs_dir = skills / RULES_SKILL / "references"
@@ -856,6 +894,7 @@ def validate_repo(root: Path = ROOT, *, include_shellcheck: bool = True) -> list
     check_skills(errors, root)
     check_text(errors, root)
     check_no_hooks(errors, root)
+    check_resident_rules(errors, root)
     check_private_payload(errors, root)
     check_telemetry_ssot(errors, root)
     check_payload_budgets(errors, root)

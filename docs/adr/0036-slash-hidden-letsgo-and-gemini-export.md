@@ -1,5 +1,7 @@
 # ADR-0036：隐藏 Antigravity 根斜杠菜单并新增仓外 Gemini 导出包
 
+> 状态：关于不启用 `rules/` 目录的说明已由 [ADR-0043](0043-plugin-resident-rules-and-minimal-change.md) 修订（放行单一 `plugins/letsgo/rules/AGENTS.md`，`letsgo` 隐式技能隐藏方式与仓外 `Gemini 导出包` 边界保持不变）。
+
 修订 [ADR-0018](0018-single-skills-directory.md) 中关于 Antigravity 斜杠菜单无隐藏机制与 `user-invocable: false` 的记录，以及 [ADR-0031](0031-antigravity-only-and-quota-discipline.md) 中面向多端兼容与导出边界的部分。
 
 ## 背景与问题

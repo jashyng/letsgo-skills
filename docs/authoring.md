@@ -1,6 +1,6 @@
 # 编写 letsgo 插件
 
-本仓库是开发副本；用户通过 Antigravity CLI 或插件面板安装 `plugins/letsgo/`。仓库脚本只服务作者的校验、发布、本机同步与仓外 Gemini 导出。术语见 [GLOSSARY.md](../GLOSSARY.md)，核心决策见 [ADR-0017](adr/0017-minimal-plugin.md)、[ADR-0025](adr/0025-git-wrap-skill.md)、[ADR-0026](adr/0026-0.0.8-skills-update.md)、[ADR-0027](adr/0027-bare-xyz-versioning.md)、[ADR-0028](adr/0028-guide-skill-and-rules-update.md)、[ADR-0029](adr/0029-minimal-prompts-and-orchestrator-choice.md)、[ADR-0030](adr/0030-ui-design-skill.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0034](adr/0034-on-demand-disabled-capabilities.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)、[ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md)、[ADR-0038](adr/0038-tune-ai-skill.md)、[ADR-0039](adr/0039-guide-me-lightweight-hint-layer.md)、[ADR-0040](adr/0040-tune-ai-surfaces-and-default-current-repo.md)、[ADR-0041](adr/0041-work-mode-skill-and-powertools-guard.md) 与 [ADR-0042](adr/0042-orchestration-speedup-guide-me-and-personal-mcp-boundary.md)。
+本仓库是开发副本；用户通过 Antigravity CLI 或插件面板安装 `plugins/letsgo/`。仓库脚本只服务作者的校验、发布、本机同步与仓外 Gemini 导出。术语见 [GLOSSARY.md](../GLOSSARY.md)，核心决策见 [ADR-0017](adr/0017-minimal-plugin.md)、[ADR-0025](adr/0025-git-wrap-skill.md)、[ADR-0026](adr/0026-0.0.8-skills-update.md)、[ADR-0027](adr/0027-bare-xyz-versioning.md)、[ADR-0028](adr/0028-guide-skill-and-rules-update.md)、[ADR-0029](adr/0029-minimal-prompts-and-orchestrator-choice.md)、[ADR-0030](adr/0030-ui-design-skill.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0032](adr/0032-guide-me-handle-it-and-take-notes.md)、[ADR-0033](adr/0033-cad-qto-skill.md)、[ADR-0034](adr/0034-on-demand-disabled-capabilities.md)、[ADR-0035](adr/0035-context-viewer-script-it-help-and-workflow-refinements.md)、[ADR-0036](adr/0036-slash-hidden-letsgo-and-gemini-export.md)、[ADR-0037](adr/0037-hint-me-replaces-guide-me-and-handle-it.md)、[ADR-0038](adr/0038-tune-ai-skill.md)、[ADR-0039](adr/0039-guide-me-lightweight-hint-layer.md)、[ADR-0040](adr/0040-tune-ai-surfaces-and-default-current-repo.md)、[ADR-0041](adr/0041-work-mode-skill-and-powertools-guard.md)、[ADR-0042](adr/0042-orchestration-speedup-guide-me-and-personal-mcp-boundary.md) 与 [ADR-0043](adr/0043-plugin-resident-rules-and-minimal-change.md)。
 
 ## 布局
 
@@ -9,6 +9,8 @@
 ```text
 plugins/letsgo/
 ├── plugin.json                 Antigravity 插件清单（只允许受支持字段）
+├── rules/
+│   └── AGENTS.md               插件常驻规则（唯一纯 Markdown 文件，无 frontmatter，≤ 4 KiB）
 └── skills/
     ├── letsgo/                 隐式技能：基础规则、共用规则、用户级规则与私人资料流程
     │   ├── SKILL.md            规则路由表
@@ -51,7 +53,7 @@ Antigravity 不会在技能 `name` 前自动拼接插件名，因此显式技能
 
 ## 规则
 
-- **严禁事件钩子与自定义智能体**（[ADR-0010](adr/0010-no-hooks-skills-carry-rules.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0038](adr/0038-tune-ai-skill.md)）：`validate.py` 拒绝 `hooks/`、`rules/`、`agents/` 目录、任何 `hooks` 配置与 `openai.yaml`。普通对话的规则只由隐式技能 `letsgo` 引入，严禁定义插件自定义智能体触发 4× 扣费，也不在安装或普通对话中静默修改用户的全局规则文件（仅显式调用 `tune-ai` 且经用户逐项授权后，允许在备份后重构 `~/.gemini/GEMINI.md`）。
+- **严禁事件钩子与自定义智能体**（[ADR-0010](adr/0010-no-hooks-skills-carry-rules.md)、[ADR-0031](adr/0031-antigravity-only-and-quota-discipline.md)、[ADR-0038](adr/0038-tune-ai-skill.md)、[ADR-0043](adr/0043-plugin-resident-rules-and-minimal-change.md)）：`validate.py` 拒绝 `hooks/`、`agents/` 目录、任何 `hooks` 配置与 `openai.yaml`，并对 `plugins/letsgo/rules/` 实施单文件 `AGENTS.md`、禁止 YAML frontmatter 与 `4096` 字节上限校验（其余规则仍由隐式技能 `letsgo` 按需路由）。严禁定义插件自定义智能体触发 4× 扣费，也不在安装或普通对话中静默修改用户的全局规则文件（仅显式调用 `tune-ai` 且经用户逐项授权后，允许在备份后重构 `~/.gemini/GEMINI.md`）。
 - 插件包只含通用规则。主机、SSH 别名、私人域名、网络拓扑与产出路径偏好只在用户本机的 `~/.agents/letsgo/personal/`，不写进技能、示例或测试夹具。
 - 新概念先进入 [GLOSSARY.md](../GLOSSARY.md)，难以逆转的取舍用 `docs/adr/` 记录。
 

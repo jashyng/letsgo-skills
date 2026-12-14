@@ -436,6 +436,119 @@ class PluginValidationTests(unittest.TestCase):
         self.assertIn("plugin.json must not declare hooks", errors)
         self.assertIn("SKILL.md must not declare hooks", errors)
 
+    def test_missing_resident_rule_is_rejected(self) -> None:
+        rule = self.fixture / "plugins/letsgo/rules/AGENTS.md"
+        original = rule.read_text(encoding="utf-8")
+        rule.unlink()
+        self.assertRejected("missing plugin resident rule: plugins/letsgo/rules/AGENTS.md")
+
+        shutil.rmtree(rule.parent)
+        self.assertRejected("missing plugin resident rule: plugins/letsgo/rules/AGENTS.md")
+
+        rule.parent.mkdir()
+        rule.write_text(original, encoding="utf-8")
+        self.assertEqual(self.run_validation(), [])
+
+    def test_resident_rules_reject_extra_entries_and_symlinks(self) -> None:
+        rules_dir = self.fixture / "plugins/letsgo/rules"
+        rule = rules_dir / "AGENTS.md"
+        original = rule.read_text(encoding="utf-8")
+
+        for rel in ("extra.md", "extra.mdc", "sub/a.md"):
+            with self.subTest(extra=rel):
+                extra = rules_dir / rel
+                extra.parent.mkdir(parents=True, exist_ok=True)
+                extra.write_text("# 额外规则\n", encoding="utf-8")
+                try:
+                    self.assertRejected(f"unexpected entry in plugins/letsgo/rules/: plugins/letsgo/rules/{rel} (only AGENTS.md is allowed)")
+                finally:
+                    if extra.parent != rules_dir:
+                        shutil.rmtree(extra.parent)
+                    else:
+                        extra.unlink()
+
+        target = self.fixture / "README.md"
+        rule.unlink()
+        rule.symlink_to(target)
+        try:
+            self.assertRejected("symlink in plugin payload: plugins/letsgo/rules/AGENTS.md")
+        finally:
+            rule.unlink()
+            rule.write_text(original, encoding="utf-8")
+
+        shutil.rmtree(rules_dir)
+        ext_dir = Path(self.temp.name) / "ext-rules"
+        ext_dir.mkdir()
+        (ext_dir / "AGENTS.md").write_text(original, encoding="utf-8")
+        rules_dir.symlink_to(ext_dir)
+        try:
+            self.assertRejected("symlink in plugin payload: plugins/letsgo/rules")
+        finally:
+            rules_dir.unlink()
+            rules_dir.mkdir()
+            rule.write_text(original, encoding="utf-8")
+
+    def test_resident_rule_rejects_frontmatter_and_empty_content(self) -> None:
+        rule = self.fixture / "plugins/letsgo/rules/AGENTS.md"
+        original = rule.read_text(encoding="utf-8")
+        try:
+            for content in (
+                "---\ntrigger: always_on\n---\n\n# 规则\n",
+                "\ufeff---\ntrigger: always_on\n---\n\n# 规则\n",
+                "---\n---\n",
+            ):
+                with self.subTest(content=content):
+                    rule.write_text(content, encoding="utf-8")
+                    self.assertRejected("must not contain YAML frontmatter")
+
+            for empty in ("", "   \n\n\t\n"):
+                with self.subTest(empty=empty):
+                    rule.write_text(empty, encoding="utf-8")
+                    self.assertRejected("must not be empty")
+        finally:
+            rule.write_text(original, encoding="utf-8")
+
+    def test_resident_rule_budget_and_soft_warning_are_enforced(self) -> None:
+        rel = "plugins/letsgo/rules/AGENTS.md"
+        rule = self.fixture / rel
+        original = rule.read_text(encoding="utf-8")
+        try:
+            cur_size = rule.stat().st_size
+            pad_warn = int(validate.RESIDENT_RULE_MAX_BYTES * 0.94) - cur_size
+            self.assertGreater(pad_warn, 0)
+            self.append(rel, "\n" + ("a" * pad_warn))
+            warnings = validate.check_budget_warnings(self.fixture)
+            self.assertTrue(any(f"{rel} is approaching budget" in w for w in warnings))
+
+            res = self.run_cli_validate(env={"PATH": ""})
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertEqual(res.stdout.strip(), "VALIDATION_OK")
+            self.assertIn(f"{rel} is approaching budget", res.stderr)
+
+            rule.write_text(original + "\n" + ("b" * 5000), encoding="utf-8")
+            self.assertRejected(f"{rel} exceeds {validate.RESIDENT_RULE_MAX_BYTES} bytes limit")
+        finally:
+            rule.write_text(original, encoding="utf-8")
+
+    def test_resident_rule_runs_text_link_and_private_checks(self) -> None:
+        rel = "plugins/letsgo/rules/AGENTS.md"
+        rule = self.fixture / rel
+        original = rule.read_text(encoding="utf-8")
+        cases = (
+            ("\n涉及环境画像。\n", f"retired process term in {rel}: 环境画像"),
+            ("\n使用 hint-me 技能。\n", f"legacy reference in {rel}: hint-me"),
+            ("\n参见 [缺失](missing.md)。\n", f"broken link in {rel}: missing.md"),
+            ("\n参见 [断锚](#not-here)。\n", f"broken anchor in {rel}: #not-here"),
+            ("\n/Users/example/secret\n", f"private or retired runtime reference in {rel}"),
+        )
+        for snippet, expected in cases:
+            with self.subTest(expected=expected):
+                try:
+                    self.append(rel, snippet)
+                    self.assertRejected(expected)
+                finally:
+                    rule.write_text(original, encoding="utf-8")
+
     def test_system_metadata_cannot_enter_plugin_payload(self) -> None:
         (self.fixture / SKILLS / "letsgo/.DS_Store").write_bytes(b"junk")
         self.assertRejected("unwanted file in plugin payload")
